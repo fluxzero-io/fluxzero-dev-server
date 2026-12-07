@@ -1,8 +1,9 @@
+import {AccountRetryDirective} from './account-retry.directive';
 import {ChangeDetectorRef, Component, ElementRef, HostListener, OnInit, OnDestroy, ViewChild, computed, inject, input, signal} from '@angular/core';
 import {AccountConnection, AccountAction, accountLink} from './account-connection';
 export type {AccountStatus} from './account-connection';
 
-@Component({selector: 'dev-account-menu', standalone: true, template: `
+@Component({selector: 'dev-account-menu', standalone: true, imports: [AccountRetryDirective], template: `
   <button #trigger class="icon-button account-trigger" type="button" [attr.aria-label]="label()" [title]="tooltip()"
     aria-haspopup="menu" [attr.aria-expanded]="open()" aria-controls="dev-account-menu" (click)="toggle()">
     <i class="bi" [class.bi-person]="!signedIn()" [class.bi-person-fill]="signedIn()" aria-hidden="true"></i>
@@ -12,7 +13,7 @@ export type {AccountStatus} from './account-connection';
       @if(signedIn()) {
         <div class="account-identity" role="group" aria-label="Signed-in account"><div class="account-identity-text"><strong>{{account()?.displayName || 'Fluxzero account'}}</strong>
           @if(account()?.email) {<span>{{account()?.email}}</span>}
-          </div><button type="button" class="switch-account" role="menuitem" tabindex="-1" title="Use another account" aria-label="Use another account" [disabled]="busy() || signingOutEverywhere()" (click)="act('login-another')"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></button>
+          </div><button accountRetry="login-another" type="button" class="switch-account" role="menuitem" tabindex="-1" title="Use another account" aria-label="Use another account" [disabled]="busy() || signingOutEverywhere()" (click)="act('login-another')"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></button>
         </div>
       }
       @if(message() || account()?.message && !signingOutEverywhere()) {<p class="account-message" role="status">{{message() || account()?.message}}</p>}
@@ -22,22 +23,22 @@ export type {AccountStatus} from './account-connection';
       } @else if(signedIn()) {
         @if(accountUrl(); as url) {<a role="menuitem" tabindex="-1" [href]="url" target="_blank" rel="noopener noreferrer" (click)="close(true)"><i class="bi bi-person" aria-hidden="true"></i><span>Profile</span></a>}
         @if(dashboardUrl(); as url) {<a role="menuitem" tabindex="-1" [href]="url" target="_blank" rel="noopener noreferrer" title="Open the online Fluxzero Cloud dashboard in a new tab" (click)="close(true)"><img class="dashboard-brand-icon" src="assets/fluxzero-logo-light.svg" alt="" aria-hidden="true"><span>Dashboard</span><i class="bi bi-box-arrow-up-right external-link" aria-hidden="true"></i></a>}
-        @if(issue() === 'storage_locked') {<button type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('check-interactive')">Unlock secure storage</button>}
+        @if(issue() === 'storage_locked') {<button accountRetry="check-interactive" type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('check-interactive')">Unlock secure storage</button>}
         @if(signingOutEverywhere()) {
           <p class="account-progress" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Confirm sign-out in your browser…</span></p>
         }
         <div class="signout-actions" role="group" aria-label="Sign-out options">
-          <button type="button" role="menuitem" tabindex="-1" title="Sign out on this computer only" [disabled]="busy()" [attr.aria-busy]="connection.activeAction() === 'logout' ? 'true' : null" (click)="act('logout')">
+          <button accountRetry="logout" type="button" role="menuitem" tabindex="-1" title="Sign out on this computer only" [disabled]="busy()" [attr.aria-busy]="connection.activeAction() === 'logout' ? 'true' : null" (click)="act('logout')">
             @if(connection.activeAction() === 'logout') {<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>} @else {<i class="bi bi-box-arrow-right" aria-hidden="true"></i>}
             <span>{{connection.activeAction() === 'logout' ? 'Signing out…' : 'Sign out'}}</span>
           </button>
           <button #moreTrigger class="more-signout" type="button" role="menuitem" tabindex="-1" title="More sign-out options" aria-label="More sign-out options" aria-haspopup="menu" [attr.aria-expanded]="more()" aria-controls="more-signout-menu" [disabled]="busy() || signingOutEverywhere()" (click)="toggleMore()"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
           @if(more()) {<div id="more-signout-menu" role="menu" aria-label="More sign-out options" class="more-signout-menu">
-            <button type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('logout-everywhere')"><i class="bi bi-globe" aria-hidden="true"></i>Sign out everywhere…</button>
+            <button accountRetry="logout-everywhere" type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('logout-everywhere')"><i class="bi bi-globe" aria-hidden="true"></i>Sign out everywhere…</button>
           </div>}
         </div>
       } @else {
-        <button type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('login')"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>{{busy() ? 'Opening sign-in…' : account()?.state === 'sign_in_required' ? 'Sign in again' : 'Sign in'}}</button>
+        <button accountRetry="login" type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="act('login')"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>{{busy() ? 'Opening sign-in…' : account()?.state === 'sign_in_required' ? 'Sign in again' : 'Sign in'}}</button>
       }
       @if(message() && issue() !== 'storage_locked') {<button type="button" role="menuitem" tabindex="-1" [disabled]="busy()" (click)="load()">Try again</button>}
     </div>

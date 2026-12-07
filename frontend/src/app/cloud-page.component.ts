@@ -1,3 +1,4 @@
+import {AccountRetryDirective} from './account-retry.directive';
 import {Component, computed, inject, input, output} from '@angular/core';
 import {AccountConnection, accountLink} from './account-connection';
 import {DashboardLinkComponent} from './dashboard-link.component';
@@ -20,7 +21,7 @@ export function dashboardDestination(base: string | undefined, destination: 'org
   return url.href;
 }
 
-@Component({selector:'dev-cloud-page',standalone:true,imports:[DashboardLinkComponent],templateUrl:'./cloud-page.component.html',styleUrl:'./cloud-page.component.scss'})
+@Component({selector:'dev-cloud-page',standalone:true,imports:[AccountRetryDirective,DashboardLinkComponent],templateUrl:'./cloud-page.component.html',styleUrl:'./cloud-page.component.scss'})
 export class CloudPageComponent {
   readonly section=input('overview');
   readonly publishing=input(false);

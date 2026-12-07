@@ -9,10 +9,10 @@ export type AccountStatus = {
   displayName?: string; email?: string; accountUrl?: string; environment?: string;
   expiresAt?: number; renewable?: boolean; operationId?: string; message?: string;
   dashboardUrl?: string; sessionsUrl?: string; pendingAction?: 'sign_out_everywhere';
-  issue?: string;
+  issue?: string; retryAt?: number; retryAtByAction?: Partial<Record<AccountAction, number>>;
 };
 export type AccountAction = 'login' | 'login-another' | 'logout' | 'cancel' | 'refresh' | 'logout-everywhere' | 'cancel-browser' | 'check' | 'check-interactive';
-type Reply = {account?: AccountStatus; error?: {code: string; message: string}};
+type Reply = {account?: AccountStatus; error?: {code: string; message: string; retryAt?: number}};
 
 export function accountLink(value?: string): string | undefined {
   try {
@@ -42,6 +42,9 @@ export class AccountConnection {
   private readonly fixtureEnabled=inject(CLOUD_DEMO_ENABLED);
   private readonly fixture=inject(DemoCloudApi);
   private timer?: ReturnType<typeof setTimeout>;
+  private readonly deadlines = signal<Partial<Record<AccountAction, number>>>({});
+  private readonly clock = signal(Date.now());
+  private countdown?: ReturnType<typeof setTimeout>;
   private statusRequest?: Promise<void>;
   private started = false;
   private destroyed = false;
@@ -59,7 +62,7 @@ export class AccountConnection {
     window.addEventListener('focus', this.returned);
     document.addEventListener('visibilitychange', this.returned);
     inject(DestroyRef).onDestroy(() => {
-      this.destroyed = true; ++this.request; clearTimeout(this.timer);
+      this.destroyed = true; ++this.request; clearTimeout(this.timer); clearTimeout(this.countdown);
       window.removeEventListener('focus', this.returned);
       document.removeEventListener('visibilitychange', this.returned);
     });
@@ -71,7 +74,26 @@ export class AccountConnection {
     const pending = this.statusRequest ||= this.call('status');
     try {await pending;} finally {if(this.statusRequest === pending) this.statusRequest = undefined;}
   }
+  retrySeconds(action: AccountAction): number {
+    this.clock(); // Re-evaluate the view at each countdown boundary, including the deadline.
+    return Math.max(0, Math.ceil(((this.deadlines()[action] ?? 0) - Date.now()) / 1000));
+  }
+
+  private tickCountdown() {
+    clearTimeout(this.countdown);
+    const now = Date.now();
+    this.clock.set(now);
+    const remaining = Object.values(this.deadlines()).map(deadline => deadline - now).filter(ms => ms > 0);
+    if (remaining.length) {
+      this.countdown = setTimeout(() => this.tickCountdown(), Math.min(...remaining.map(ms => ms % 1000 || 1000)));
+    } else if (this.issue() === 'rate_limited') {
+      this.issue.set('');
+      this.message.set('');
+    }
+  }
+
   async act(action: AccountAction) {
+    if (this.retrySeconds(action) > 0) return;
     if(this.fixtureEnabled) {
       if(this.busy() || this.destroyed)return;
       const mapped=action === 'logout' || action === 'logout-everywhere' ? 'sign-out' : action === 'check-interactive' ? 'unlock' : action.startsWith('login') ? 'sign-in' : 'status';
@@ -86,7 +108,7 @@ export class AccountConnection {
     this.activeAction.set(action);
     try {await this.call(action);} finally {this.busy.set(false);this.activeAction.set(undefined);}
   }
-  private async call(action: string) {
+  private async call(action: AccountAction | 'status') {
     const request = ++this.request;
     clearTimeout(this.timer);
     try {
@@ -97,8 +119,13 @@ export class AccountConnection {
       if(this.destroyed || request !== this.request) return;
       if(reply.account) this.account.set(reply.account);
       else if(reply.error && !this.account()) this.account.set({state:'unavailable'});
-      this.message.set(reply.error?.message || '');
+      const waits = {...(reply.account ? reply.account.retryAtByAction : this.deadlines())};
+      if (action !== 'status' && reply.error?.code === 'rate_limited' && reply.error.retryAt)
+        waits[action] = reply.error.retryAt;
+      this.deadlines.set(waits);
+      this.message.set(reply.error?.code === 'rate_limited' ? '' : reply.error?.message || '');
       this.issue.set(reply.error?.code || reply.account?.issue || '');
+      this.tickCountdown();
     } catch {
       if(!this.destroyed && request === this.request) {
         this.message.set('Account features are unavailable. Try again shortly.');

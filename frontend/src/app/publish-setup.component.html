@@ -12,8 +12,8 @@
       @else if(account.account()===undefined){<p role="status">Loading account…</p>}
       @else if(account.account()?.state==='unavailable'){<p>Account is temporarily unavailable.</p><button class="secondary-button" [disabled]="account.busy()" (click)="account.load()">Try again</button>}
       @else if(account.account()?.pendingAction){<p role="status">Confirm sign-out in your browser.</p>}
-      @else if(storageLocked()){<p>Allow access to your saved sign-in.</p><button class="primary-button" [disabled]="account.busy()" (click)="account.act('check-interactive')">Unlock secure storage</button>}
-      @else{<p>Sign in to choose where your app will run.</p><button class="account-sign-in sign-in-action" [disabled]="account.busy()" (click)="account.act('login')"><i class="bi bi-person" aria-hidden="true"></i>{{account.busy() ? 'Opening sign-in…' : 'Sign in'}}</button>}
+      @else if(storageLocked()){<p>Allow access to your saved sign-in.</p><button accountRetry="check-interactive" class="primary-button" [disabled]="account.busy()" (click)="account.act('check-interactive')">Unlock secure storage</button>}
+      @else{<p>Sign in to choose where your app will run.</p><button accountRetry="login" class="account-sign-in sign-in-action" [disabled]="account.busy()" (click)="account.act('login')"><i class="bi bi-person" aria-hidden="true"></i>{{account.busy() ? 'Opening sign-in…' : 'Sign in'}}</button>}
     </div></li>
     <li [class.done]="accountReady() && !!organization()" [class.current]="current()===1"><span class="step-marker" aria-hidden="true">@if(accountReady() && organization()){<i class="bi bi-check-lg"></i>}@else{2}</span><div class="step-content"><div class="step-heading"><h2>Organization & plan</h2>@if(accountReady() && organization() && cloud.supports('create-organization')){<button class="text-button" (click)="edit(1)">Edit</button>}</div>@if(accountReady() && organization()){<dev-cloud-context class="publishing-organization"/>}@else{<p>Choose an organization and the plan for your app.</p>}
       @if(accountReady() && expanded()===1){

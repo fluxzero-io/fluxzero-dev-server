@@ -35,6 +35,43 @@ describe('Optional Fluxzero account', () => {
     http.expectNone('account/refresh');
   });
 
+  it('explains a three-second wait to mouse, keyboard and touch, then sends one manual retry', async () => {
+    await open();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button[accountRetry="login"]');
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-07T10:00:00Z'));
+      const retryAt = Date.now() + 3000;
+      button.click();
+      http.expectOne('account/login').flush({account: {state: 'signed_out', retryAtByAction: {login: retryAt}},
+        error: {code: 'rate_limited', message: 'Too many account requests.', retryAt}});
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      fixture.detectChanges();
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      button.dispatchEvent(new MouseEvent('mouseenter')); fixture.detectChanges();
+      const tip = document.getElementById(button.getAttribute('aria-describedby')!)!;
+      expect(tip.hidden).toBeFalse();
+      expect(tip.textContent).toContain('in 3 seconds');
+      button.dispatchEvent(new MouseEvent('mouseleave'));
+      button.focus(); fixture.detectChanges();
+      expect(tip.hidden).toBeFalse();
+      button.blur(); fixture.detectChanges();
+      button.click(); fixture.detectChanges(); // Touch activation also produces a click.
+      expect(tip.hidden).toBeFalse();
+      jasmine.clock().tick(2999); fixture.detectChanges();
+      button.click();
+      http.expectNone('account/login');
+      expect(tip.textContent).toContain('in 1 second');
+      jasmine.clock().tick(1); fixture.detectChanges();
+      expect(button.hasAttribute('aria-disabled')).toBeFalse();
+      expect(tip.isConnected).toBeFalse();
+      http.expectNone('account/login');
+      button.click(); button.click();
+      http.expectOne('account/login').flush({account: {state: 'signed_out'}});
+      await Promise.resolve(); await Promise.resolve();
+    } finally { jasmine.clock().uninstall(); }
+  });
+
   it('keeps account failures inside the account panel', async () => {
     await open();
     const action = fixture.componentInstance.act('login');

@@ -21,12 +21,12 @@
       <p>Continue in your browser.</p><button type="button" class="secondary-button" [disabled]="account.busy()" (click)="account.act('cancel')">Cancel sign-in</button>
     </div>
   } @else if(!account.signedIn()) {
-    <button type="button" class="account-sign-in" [disabled]="account.busy()" (click)="account.act('login')"><i class="bi bi-person" aria-hidden="true"></i>{{account.busy() ? 'Opening sign-in…' : signInRequired() ? 'Sign in again' : 'Sign in'}}</button>
+    <button accountRetry="login" type="button" class="account-sign-in" [disabled]="account.busy()" (click)="account.act('login')"><i class="bi bi-person" aria-hidden="true"></i>{{account.busy() ? 'Opening sign-in…' : signInRequired() ? 'Sign in again' : 'Sign in'}}</button>
   } @else if(account.account()?.pendingAction === 'sign_out_everywhere') {
     <div class="cloud-card recovery"><div class="progress-label" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><h2>Confirm sign-out in your browser…</h2></div></div>
   } @else if(storageLocked()) {
     <div class="cloud-card recovery"><i class="bi bi-lock cloud-symbol" aria-hidden="true"></i><h2>Unlock secure storage</h2><p>Allow access to your saved sign-in to continue.</p>
-      <button type="button" class="primary-button" [disabled]="account.busy()" [attr.aria-busy]="account.busy()" (click)="account.act('check-interactive')">{{account.busy() ? 'Waiting for access…' : 'Unlock secure storage'}}</button>
+      <button accountRetry="check-interactive" type="button" class="primary-button" [disabled]="account.busy()" [attr.aria-busy]="account.busy()" (click)="account.act('check-interactive')">{{account.busy() ? 'Waiting for access…' : 'Unlock secure storage'}}</button>
     </div>
   } @else {
     <div class="account-summary"><i class="bi bi-person-check" aria-hidden="true"></i><span>Signed in as <strong>{{account.account()?.displayName || account.account()?.email || 'Fluxzero account'}}</strong></span>

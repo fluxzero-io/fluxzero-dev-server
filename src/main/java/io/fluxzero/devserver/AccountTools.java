@@ -23,7 +23,7 @@ final class AccountTools {
         return List.of(tool("get_account", "Read non-secret local account status. Does not contact Cloud, access credentials, "
                         + "open dialogs or start development. Account login is optional for local development.", "status", true, account, mapper),
                 tool("start_login", "Start optional Fluxzero account sign-in in this computer's browser after user intent. "
-                        + "Returns immediately; poll get_account. No credentials are returned. Does not change the local app's identity or data.", "login", false, account, mapper),
+                        + "Returns immediately; poll get_account locally. On rate_limited, wait until retryAt (Unix epoch milliseconds) before a new login. No credentials are returned. Does not change the local app's identity or data.", "login", false, account, mapper),
                 tool("logout", "Sign out of Fluxzero account features in CLI and Devboards on this computer. "
                         + "Local development and the application's own login are unaffected.", "logout", false, account, mapper));
     }
@@ -40,8 +40,9 @@ final class AccountTools {
             if (!arguments.isEmpty() && (!"start_login".equals(name) || !arguments.keySet().equals(java.util.Set.of("useAnotherAccount"))
                     || !(arguments.get("useAnotherAccount") instanceof Boolean)))
                 return McpSchema.CallToolResult.builder().isError(true).addTextContent("Use only the supported account options.").build();
-            return DevMcpTools.result(account.call(Boolean.TRUE.equals(arguments.get("useAnotherAccount")) ? "login-another" : action,
-                    io.fluxzero.tools.account.AccountBrowserContext.agent()), mapper);
+            var result = account.call(Boolean.TRUE.equals(arguments.get("useAnotherAccount")) ? "login-another" : action,
+                    io.fluxzero.tools.account.AccountBrowserContext.agent());
+            return DevMcpTools.result(result, mapper, result.containsKey("error"));
         });
     }
 }
