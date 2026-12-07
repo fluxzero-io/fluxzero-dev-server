@@ -39,7 +39,7 @@
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <fluxzero.version>2.29.13</fluxzero.version>
+        <fluxzero.version>2.29.24</fluxzero.version>
         <fluxzero-local-account.version>1-SNAPSHOT</fluxzero-local-account.version>
         <fluxzero-idp.version>0.28.1</fluxzero-idp.version>
         <jackson.version>2.23.0</jackson.version>
