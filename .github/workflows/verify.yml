@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fluxzero-io/fluxzero-cli
-          ref: 6349b383beb4c8faf1a36a96aa539e73d0486db6
+          ref: 2c83136e901d6e1422de2bd1edeb267711a5367d
           path: .private/account-source
       - name: Build the shared account candidate locally
         shell: bash
@@ -91,7 +91,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fluxzero-io/fluxzero-cli
-          ref: 6349b383beb4c8faf1a36a96aa539e73d0486db6
+          ref: 2c83136e901d6e1422de2bd1edeb267711a5367d
           path: .private/account-source
       - name: Build the shared account candidate locally
         shell: bash
@@ -139,7 +139,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fluxzero-io/fluxzero-cli
-          ref: 6349b383beb4c8faf1a36a96aa539e73d0486db6
+          ref: 2c83136e901d6e1422de2bd1edeb267711a5367d
           path: .private/account-source
       - name: Build the shared account candidate locally
         shell: bash
@@ -168,7 +168,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: fluxzero-io/fluxzero-cli
-          ref: 6349b383beb4c8faf1a36a96aa539e73d0486db6
+          ref: 2c83136e901d6e1422de2bd1edeb267711a5367d
           path: .private/account-source
       - name: Build the shared account candidate locally
         shell: bash
