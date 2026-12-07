@@ -32,7 +32,9 @@ icon means a remembered sign-in. Sign in opens the browser, Profile opens accoun
 removes local access for the CLI and Devboards sharing that account configuration. Its tooltip clarifies the
 computer-only scope. Connected describes the local Dev Server connection separately. When navigation is hidden,
 the connection status and profile icon appear at the top right, with the same account menu opening below.
-Account actions keep the current page and App preview in place.
+Account actions keep the current page and App preview in place. If Cloud limits an account request, the
+affected button shows the remaining wait on hover, focus or tap. It becomes available at the same time
+as the CLI and agent action. The local workspace and saved session stay available.
 When local updates disconnect, Devboard marks the last received data and keeps retrying. Click **Disconnected**
 in the footer or hidden-navigation header to retry immediately and see recovery guidance. Returning to the browser
 or restoring the network also retries a missing or stale connection. Reconnecting keeps the current preview;

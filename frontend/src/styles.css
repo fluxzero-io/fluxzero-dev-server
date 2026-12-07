@@ -480,3 +480,10 @@ body:has(.preview-expanded) {overflow:hidden;}
 .account-sign-in i {font-size:20px;color:var(--dashboard-control-icon);}
 .account-sign-in:hover {background:var(--dashboard-action-bg);}
 @media(max-width:650px){.page-title {font-size:28px;}}
+
+button[accountRetry][aria-disabled="true"] { cursor:wait; color:var(--dashboard-control-disabled-color); background:var(--dashboard-control-disabled-bg); border-color:var(--dashboard-control-disabled-border); }
+.account-retry-hint {
+  position:fixed; z-index:1000; box-sizing:border-box; width:max-content; max-width:min(23rem, calc(100vw - 12px));
+  padding:.45rem .7rem; border:1px solid var(--dashboard-border); border-radius:6px; background:var(--dashboard-popover-bg);
+  color:var(--dashboard-text); box-shadow:var(--dashboard-popover-shadow); font-size:.875rem; line-height:1.4; pointer-events:none;
+}

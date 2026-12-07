@@ -1,3 +1,4 @@
+import {AccountRetryDirective} from './account-retry.directive';
 import {Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal} from '@angular/core';
 import {AccountConnection} from './account-connection';
 import {CloudConnection} from './cloud-api';
@@ -6,7 +7,7 @@ import {DashboardLinkComponent} from './dashboard-link.component';
 import {WorkflowPreviewComponent} from './workflow-preview.component';
 import {CloudContextComponent} from './cloud-context.component';
 
-@Component({selector:'dev-publish-setup',standalone:true,imports:[DashboardLinkComponent,WorkflowPreviewComponent,CloudContextComponent],templateUrl:'./publish-setup.component.html',styleUrl:'./publish-setup.component.scss'})
+@Component({selector:'dev-publish-setup',standalone:true,imports:[AccountRetryDirective,DashboardLinkComponent,WorkflowPreviewComponent,CloudContextComponent],templateUrl:'./publish-setup.component.html',styleUrl:'./publish-setup.component.scss'})
 export class PublishSetupComponent {
   readonly projectName=input('');
   readonly showProjectContext=input(false);

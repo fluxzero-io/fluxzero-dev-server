@@ -138,11 +138,16 @@ final class DevMcpTools {
     }
 
     static McpSchema.CallToolResult result(Object result, ObjectMapper objectMapper) {
+        return result(result, objectMapper, false);
+    }
+
+    static McpSchema.CallToolResult result(Object result, ObjectMapper objectMapper, boolean error) {
         Object structured = objectMapper.convertValue(result, Object.class);
-        return McpSchema.CallToolResult.builder()
+        var reply = McpSchema.CallToolResult.builder()
                 .addTextContent(json(result, objectMapper))
-                .structuredContent(structured)
-                .build();
+                .structuredContent(structured);
+        if (error) reply.isError(true);
+        return reply.build();
     }
 
     static String json(Object value, ObjectMapper objectMapper) {

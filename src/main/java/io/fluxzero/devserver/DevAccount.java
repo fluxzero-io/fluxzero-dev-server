@@ -30,11 +30,11 @@ final class DevAccount implements AutoCloseable {
         return service;
     }
 
-    Object call(String action) {
+    Map<String, ?> call(String action) {
         return call(action, AccountBrowserContext.terminal());
     }
 
-    Object call(String action, AccountBrowserContext context) {
+    Map<String, ?> call(String action, AccountBrowserContext context) {
         try {
             AccountStatus status = switch (action) {
                 case "status" -> service().status();
@@ -51,7 +51,8 @@ final class DevAccount implements AutoCloseable {
             };
             return Map.of("account", status);
         } catch (AccountException error) {
-            return Map.of("error", Map.of("code", error.code(), "message", error.getMessage()));
+            return error.retryAt() == null ? Map.of("error", error.details())
+                    : Map.of("account", service().status(), "error", error.details());
         } catch (RuntimeException | LinkageError error) {
             return Map.of("error", Map.of("code", "account_unavailable", "message",
                     "Account features are temporarily unavailable. You can keep working locally."));

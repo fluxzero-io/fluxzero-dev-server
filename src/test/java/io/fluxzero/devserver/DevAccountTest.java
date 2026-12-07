@@ -20,6 +20,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -40,6 +41,47 @@ class DevAccountTest {
             assertTrue(result.contains("You can keep working locally"));
             assertFalse(result.contains("private-detail"));
         }
+    }
+
+    @Test void devboardAndAgentShareRetryDeadlineAndOnlyRetryAfterUserAction(@TempDir Path directory) throws Exception {
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        var issuer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        issuer.createContext("/.well-known/openid-configuration", exchange -> {
+            requests.incrementAndGet();
+            exchange.getResponseHeaders().set("Retry-After", "3");
+            exchange.sendResponseHeaders(429, -1);
+            exchange.close();
+        });
+        issuer.start();
+        URI origin = URI.create("http://127.0.0.1:" + issuer.getAddress().getPort());
+        var config = new AccountConfiguration("test", origin, "native", "", origin, directory, false, Duration.ofSeconds(10));
+        var mapper = new ObjectMapper();
+        try (var account = new DevAccount(() -> new LocalAccountService(config, SecureCredentialStore.system(), uri -> fail("No browser expected")))) {
+            var tools = AccountTools.tools(account, mapper);
+            var login = tools.stream().filter(tool -> tool.tool().name().equals("start_login")).findFirst().orElseThrow();
+            var call = new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("start_login", Map.of());
+            account.call("login");
+            long timeout = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            var status = mapper.valueToTree(account.call("status")).path("account");
+            while (status.path("state").asText().equals("signing_in") && System.nanoTime() < timeout) {
+                Thread.sleep(10);
+                status = mapper.valueToTree(account.call("status")).path("account");
+            }
+            assertEquals("rate_limited", status.path("issue").asText());
+            long retryAt = status.path("retryAt").asLong();
+            var early = login.callHandler().apply(null, call);
+            assertTrue(early.isError());
+            var error = mapper.valueToTree(early.structuredContent()).path("error");
+            assertEquals("rate_limited", error.path("code").asText());
+            assertEquals(retryAt, error.path("retryAt").asLong());
+            assertEquals(1, requests.get());
+            Thread.sleep(Math.max(0, retryAt - System.currentTimeMillis()));
+            assertEquals(1, requests.get());
+            login.callHandler().apply(null, call);
+            long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (requests.get() == 1 && System.nanoTime() < end) Thread.sleep(10);
+            assertEquals(2, requests.get());
+        } finally { issuer.stop(0); }
     }
 
     @Test void accountStatusWorksWithoutProjectProcessesNetworkOrCredentialAccess(@TempDir Path directory) throws Exception {
