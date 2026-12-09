@@ -1,32 +1,32 @@
 {
-  "name": "fluxzero-dev-console",
-  "version": "0.0.0",
-  "private": true,
-  "scripts": {
-    "build": "ng build",
-    "package:monitoring": "node ../scripts/prepare-monitoring.mjs",
-    "test": "ng test --watch=false --browsers=ChromeHeadlessTests"
+  "name" : "fluxzero-dev-console",
+  "version" : "0.0.0",
+  "private" : true,
+  "scripts" : {
+    "build" : "ng build",
+    "package:monitoring" : "node ../scripts/prepare-monitoring.mjs",
+    "test" : "ng test --watch=false --browsers=ChromeHeadlessTests"
   },
-  "dependencies": {
-    "@angular/common": "22.3.2",
-    "@angular/compiler": "22.3.3",
-    "@angular/core": "22.3.2",
-    "@angular/platform-browser": "22.3.2",
-    "bootstrap-icons": "1.13.2",
-    "rxjs": "7.8.2",
-    "tslib": "2.9.1"
+  "dependencies" : {
+    "@angular/common" : "22.3.3",
+    "@angular/compiler" : "22.3.3",
+    "@angular/core" : "22.3.2",
+    "@angular/platform-browser" : "22.3.2",
+    "bootstrap-icons" : "1.13.2",
+    "rxjs" : "7.8.2",
+    "tslib" : "2.9.1"
   },
-  "devDependencies": {
-    "@angular/build": "22.3.1",
-    "@angular/cli": "22.3.1",
-    "@angular/compiler-cli": "22.3.2",
-    "@types/jasmine": "7.0.0",
-    "jasmine-core": "7.0.2",
-    "karma": "6.4.4",
-    "karma-chrome-launcher": "3.2.0",
-    "karma-coverage": "2.2.1",
-    "karma-jasmine": "5.1.0",
-    "karma-jasmine-html-reporter": "2.3.0",
-    "typescript": "6.0.3"
+  "devDependencies" : {
+    "@angular/build" : "22.3.1",
+    "@angular/cli" : "22.3.1",
+    "@angular/compiler-cli" : "22.3.2",
+    "@types/jasmine" : "7.0.0",
+    "jasmine-core" : "7.0.2",
+    "karma" : "6.4.4",
+    "karma-chrome-launcher" : "3.2.0",
+    "karma-coverage" : "2.2.1",
+    "karma-jasmine" : "5.1.0",
+    "karma-jasmine-html-reporter" : "2.3.0",
+    "typescript" : "6.0.3"
   }
 }
