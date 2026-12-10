@@ -50,7 +50,7 @@
         <!-- MCP 2.1.0 and 2.2.0 retain non-daemon session sweeper threads after shutdown.
              Keep 2.0.1 until upstream fixes lifecycle without disabling session eviction. -->
         <mcp.version>2.0.1</mcp.version>
-        <maven.resolver.version>2.0.26</maven.resolver.version>
+        <maven.resolver.version>2.0.27</maven.resolver.version>
         <skipPublishing>false</skipPublishing>
         <skipFrontend>false</skipFrontend>
         <auditlog.source>git@github.com:fluxzero-io/fluxzero-auditlog.git</auditlog.source>
