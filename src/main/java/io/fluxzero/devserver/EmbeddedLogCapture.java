@@ -78,7 +78,7 @@ final class EmbeddedLogCapture implements AutoCloseable {
             if (event.getThrowableProxy() != null) {
                 message += System.lineSeparator() + ThrowableProxyUtil.asString(event.getThrowableProxy());
             }
-            DevLogEvent.Level level = expectedClientDisconnect(event.getLoggerName(), event.getFormattedMessage())
+            DevLogEvent.Level level = expectedClientDisconnect(event)
                     ? DevLogEvent.Level.INFO : level(event.getLevel());
             if (mcpLibraryLogger(event.getLoggerName())) {
                 // The SDK logs per-client transport failures. DevMcpServer owns global MCP lifecycle health.
@@ -121,6 +121,21 @@ final class EmbeddedLogCapture implements AutoCloseable {
                 default -> DevLogEvent.Level.INFO;
             };
         }
+    }
+
+    static boolean expectedClientDisconnect(ILoggingEvent event) {
+        String logger = event.getLoggerName();
+        String message = event.getFormattedMessage();
+        if (expectedClientDisconnect(logger, message)) return true;
+
+        // A failed resource notification can report the same disconnect as a wrapped transport failure.
+        var transport = event.getThrowableProxy();
+        if (message == null || !message.startsWith("Failed to notify session ") || transport == null
+                || !io.modelcontextprotocol.spec.McpTransportException.class.getName().equals(transport.getClassName())
+                || transport.getCause() == null || !"java.io.IOException".equals(transport.getCause().getClassName())) {
+            return false;
+        }
+        return expectedClientDisconnect(logger, transport.getMessage() + ": " + transport.getCause().getMessage());
     }
 
     static boolean expectedClientDisconnect(String logger, String message) {
