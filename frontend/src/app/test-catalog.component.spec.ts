@@ -77,13 +77,13 @@ describe('Scenario catalog', () => {
   it('opens output without requesting an output result filter and keeps counts', () => {
     http.expectOne(r=>r.url==='tests.json').flush(empty);fixture.detectChanges();
     fixture.componentInstance.select('output');fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.output-panel').hidden).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.output-panel').hidden).toBe(false);
     expect(fixture.nativeElement.querySelector('.scenario-results')).toBeNull();
     expect(fixture.nativeElement.querySelector('.output-tab').getAttribute('aria-pressed')).toBe('true');
     fixture.componentInstance.refresh();http.expectNone(r=>r.url==='tests.json');
     fixture.componentInstance.select('all');fixture.detectChanges();
     http.expectOne(r=>r.url==='tests.json').flush(empty);
-    expect(fixture.nativeElement.querySelector('.output-panel').hidden).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.output-panel').hidden).toBe(true);
   });
   it('shows failures and incomplete tests as distinct states, then searches and resets pagination', () => {
     http.expectOne(r=>r.url==='tests.json').flush({...empty,total:72,counts:{passed:286,failed:1,pending:71},items:[
@@ -95,7 +95,7 @@ describe('Scenario catalog', () => {
     const refresh=http.expectOne(r=>r.url==='tests.json' && r.params.get('offset')==='0');
     const page=http.expectOne(r=>r.url==='tests.json' && r.params.get('offset')==='50');
     const input=fixture.nativeElement.querySelector('input') as HTMLInputElement;input.value='payment';input.dispatchEvent(new Event('input'));fixture.detectChanges();
-    expect(page.cancelled).toBeTrue();expect(refresh.cancelled).toBeTrue();
+    expect(page.cancelled).toBe(true);expect(refresh.cancelled).toBe(true);
     const search=http.expectOne(r=>r.url==='tests.json');expect(search.request.params.get('q')).toBe('payment');expect(search.request.params.get('offset')).toBe('0');
     search.flush(empty);fixture.detectChanges();expect(fixture.nativeElement.textContent).toContain('No matching scenarios');
   });
@@ -160,6 +160,6 @@ describe('Scenario catalog', () => {
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Unable to refresh');
     expect(fixture.nativeElement.textContent).not.toContain('No tests need attention');
     fixture.componentInstance.refresh();const retry=http.expectOne(r=>r.url==='tests.json');
-    fixture.destroy();expect(retry.cancelled).toBeTrue();
+    fixture.destroy();expect(retry.cancelled).toBe(true);
   });
 });
