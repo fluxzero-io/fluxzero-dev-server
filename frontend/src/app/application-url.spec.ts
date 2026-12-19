@@ -17,7 +17,7 @@ describe('Application preview URL', () => {
   it('rejects external, credentialed, malformed and recursive console URLs', () => {
     for (const url of ['http://evil.test/', 'javascript:alert(1)', 'http://user:pass@localhost:4200/',
       'http://localhost:4300/', 'http://localhost:4200/_fluxzero/dev/', 'http://localhost:4200/%5ffluxzero/dev/', 'invalid']) {
-      expect(applicationUrl(status(url), 'http://localhost:4200')).withContext(url).toBeNull();
+      expect(applicationUrl(status(url), 'http://localhost:4200'), url).toBeNull();
     }
     expect(applicationUrl(status('http://localhost:4200/', false), 'http://localhost:4200')).toBeNull();
     expect(applicationUrl(undefined, 'http://localhost:4200')).toBeNull();

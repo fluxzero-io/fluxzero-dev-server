@@ -14,10 +14,10 @@ describe('Preview navigation',()=>{
   it('tracks SPA pushes and replacements and keeps back/forward inside the iframe',()=>{
     const {frame,location,history}=browser();const nav=new PreviewNavigation();const root=location.href;
     const originalPush=history.pushState;nav.connect(frame,root);
-    expect(nav.canBack()).toBeFalse();history.pushState({},'','/events/1');
-    expect(nav.canBack()).toBeTrue();expect(nav.url()).toBe(root+'events/1');
+    expect(nav.canBack()).toBe(false);history.pushState({},'','/events/1');
+    expect(nav.canBack()).toBe(true);expect(nav.url()).toBe(root+'events/1');
     history.replaceState({},'','/events/2');nav.go(-1);
-    expect(frame.src).toBe(root);expect(nav.canForward()).toBeTrue();
+    expect(frame.src).toBe(root);expect(nav.canForward()).toBe(true);
     location.href=frame.src;nav.connect(frame,root);nav.go(1);
     expect(frame.src).toBe(root+'events/2');location.href=frame.src;nav.connect(frame,root);
     nav.refresh(root);expect(frame.src).toBe(root+'events/2');
@@ -26,8 +26,8 @@ describe('Preview navigation',()=>{
   it('drops forward entries after a new navigation and resets for a different app',()=>{
     const {frame,location,history}=browser();const nav=new PreviewNavigation();const root=location.href;nav.connect(frame,root);
     history.pushState({},'','/a');history.pushState({},'','/b');nav.go(-1);location.href=frame.src;nav.connect(frame,root);
-    history.pushState({},'','/c');expect(nav.canForward()).toBeFalse();
-    location.href='http://localhost:4242/other';nav.connect(frame,location.href);expect(nav.canBack()).toBeFalse();
+    history.pushState({},'','/c');expect(nav.canForward()).toBe(false);
+    location.href='http://localhost:4242/other';nav.connect(frame,location.href);expect(nav.canBack()).toBe(false);
     nav.dispose();
   });
   it('switches mounted frontends in the same frame and keeps navigation history',()=>{
@@ -41,7 +41,7 @@ describe('Preview navigation',()=>{
   it('retains explicit public ingress navigation when the iframe is cross origin',()=>{
     const {frame}=browser();const nav=new PreviewNavigation();const root='https://app.local:8443/';frame.src=root;
     Object.defineProperty(frame.contentWindow,'location',{get:()=>{throw new Error('cross origin');},configurable:true});
-    nav.connect(frame,root,true);expect(nav.url()).toBe(root);expect(nav.canBack()).toBeFalse();
+    nav.connect(frame,root,true);expect(nav.url()).toBe(root);expect(nav.canBack()).toBe(false);
     nav.navigate(root+'inbox');nav.connect(frame,root,true);expect(nav.url()).toBe(root+'inbox');
     nav.go(-1);expect(frame.src).toBe(root);nav.connect(frame,root,true);
     nav.go(1);expect(frame.src).toBe(root+'inbox');nav.connect(frame,root,true);
@@ -50,12 +50,12 @@ describe('Preview navigation',()=>{
   it('keeps a frontend selected before the first cross-origin load',()=>{
     const {frame}=browser();const nav=new PreviewNavigation();const root='https://app.local:8443/';frame.src=root+'inbox';
     Object.defineProperty(frame.contentWindow,'location',{get:()=>{throw new Error('cross origin');},configurable:true});
-    nav.connect(frame,root,true);expect(nav.url()).toBe(root+'inbox');expect(nav.canBack()).toBeFalse();
+    nav.connect(frame,root,true);expect(nav.url()).toBe(root+'inbox');expect(nav.canBack()).toBe(false);
     nav.refresh(root);expect(frame.src).toBe(root+'inbox');nav.dispose();
   });
   it('returns from an inaccessible frame without traversing the dashboard',()=>{
     const {frame,location}=browser();const nav=new PreviewNavigation();const root=location.href;nav.connect(frame,root);
     Object.defineProperty(frame.contentWindow,'location',{get:()=>{throw new Error('cross origin');},configurable:true});
-    nav.connect(frame,root);expect(nav.canBack()).toBeTrue();nav.go(-1);expect(frame.src).toBe(root);nav.dispose();
+    nav.connect(frame,root);expect(nav.canBack()).toBe(true);nav.go(-1);expect(frame.src).toBe(root);nav.dispose();
   });
 });

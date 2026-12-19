@@ -16,9 +16,9 @@ describe('Startup command JSON',()=>{
     const value={type:'CreateHome',revision:0,payload:{name:'<Home>'}};request.flush(value);fixture.detectChanges();
     const rendered=fixture.nativeElement.querySelector('pre').textContent;
     expect(rendered).toBe(JSON.stringify(value,null,2));expect(fixture.nativeElement.querySelector('Home')).toBeNull();
-    const clipboard=spyOn(navigator.clipboard,'writeText').and.resolveTo();
+    const clipboard=vi.spyOn(navigator.clipboard,'writeText').mockResolvedValue(undefined);
     fixture.nativeElement.querySelector('.json-toolbar button').click();await fixture.whenStable();fixture.detectChanges();
-    expect(clipboard).toHaveBeenCalledOnceWith(rendered);expect(fixture.nativeElement.textContent).toContain('Copied');
+    expect(clipboard).toHaveBeenCalledExactlyOnceWith(rendered);expect(fixture.nativeElement.textContent).toContain('Copied');
     fixture.nativeElement.querySelector('.startup-row').click();fixture.detectChanges();expect(fixture.nativeElement.querySelector('pre')).toBeNull();
     http.verify();fixture.destroy();
   });
@@ -30,7 +30,7 @@ describe('Startup command JSON',()=>{
     http.expectOne('startup-command.json').flush({}, {status:404,statusText:'Not found'});fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('pre')).toBeNull();
     fixture.nativeElement.querySelector('[role="alert"] button').click();http.expectOne('startup-command.json').flush({payload:{}});fixture.detectChanges();
-    spyOn(navigator.clipboard,'writeText').and.rejectWith(new Error('Denied'));
+    vi.spyOn(navigator.clipboard,'writeText').mockRejectedValue(new Error('Denied'));
     fixture.nativeElement.querySelector('.json-toolbar button').click();await fixture.whenStable();fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Could not copy.');http.verify();fixture.destroy();
   });

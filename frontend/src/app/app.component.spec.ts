@@ -88,7 +88,7 @@ describe('Dev console navigation', () => {
     const row=(fixture.nativeElement as HTMLElement).querySelector('.project-row')!;
     expect(row.textContent).toContain('Stopped');
     expect(row.querySelector('[aria-label="Start project"]')).not.toBeNull();
-    expect((row.querySelector('[aria-label="Remove from list"]') as HTMLButtonElement).disabled).toBeTrue();
+    expect((row.querySelector('[aria-label="Remove from list"]') as HTMLButtonElement).disabled).toBe(true);
     const starting=manager.startProject(project);
     http.expectOne('actions/start-workspace').flush(null);await starting;fixture.detectChanges();
     expect(row.querySelector('[aria-label="Starting project"]')).not.toBeNull();
@@ -126,12 +126,12 @@ describe('Dev console navigation', () => {
     (root.querySelector('.remove-confirm .dialog-cancel') as HTMLButtonElement).click();fixture.detectChanges();
     expect(manager.removing()).toEqual([]);
     remove.click();fixture.detectChanges();
-    const confirm=spyOn(manager,'confirmRemoval').and.callThrough();
+    const confirm=vi.spyOn(manager,'confirmRemoval');
     (root.querySelector('.remove-confirm .primary-button') as HTMLButtonElement).click();
     http.expectOne('projects/'+'b'.repeat(64)+'/forget').flush(null);
     await Promise.resolve();await Promise.resolve();
     http.expectOne('environments.json').flush({environments:fixture.componentInstance.environments().slice(0,1)});
-    await confirm.calls.mostRecent().returnValue;fixture.detectChanges();
+    await confirm.mock.results.at(-1)!.value;fixture.detectChanges();
     expect(root.querySelectorAll('.project-row').length).toBe(1);
     expect(root.querySelector('.remove-confirm')).toBeNull();http.verify();
   });
@@ -144,12 +144,12 @@ describe('Dev console navigation', () => {
     fixture.detectChanges();
     (root.querySelector('dev-server-update .update-button') as HTMLButtonElement).click(); fixture.detectChanges();
     const dialog=root.querySelector('dev-server-update dialog') as HTMLDialogElement;
-    expect(dialog.open).toBeTrue(); expect(dialog.textContent).toContain('resets local app data');
+    expect(dialog.open).toBe(true); expect(dialog.textContent).toContain('resets local app data');
     expect(dialog.querySelector('#update-pin') !== null).toBe(pinned === 'true');
     if (pinned) expect(dialog.textContent).toContain('Updating changes this session only');
     TestBed.inject(HttpTestingController).expectNone('actions/update-devserver');
     (dialog.querySelector('.dialog-cancel') as HTMLButtonElement).click(); fixture.detectChanges();
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     (root.querySelector('dev-server-update .update-button') as HTMLButtonElement).click(); fixture.detectChanges();
     (dialog.querySelector('.primary-button') as HTMLButtonElement).click(); fixture.detectChanges();
     const request=TestBed.inject(HttpTestingController).expectOne('actions/update-devserver');
@@ -285,24 +285,24 @@ describe('Dev console navigation', () => {
     const choose = () => {select.click(); fixture.detectChanges(); (root.querySelector('.profile-option:not(.active)') as HTMLButtonElement).click(); fixture.detectChanges();};
     choose();
     const dialog = root.querySelector('[aria-labelledby="profile-title"]') as HTMLDialogElement;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     expect(select.textContent).toContain('local');
     const http = TestBed.inject(HttpTestingController);
     http.expectNone('actions/switch-profile');
     (dialog.querySelector('.secondary-button') as HTMLButtonElement).click();
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     choose();
-    const refresh = spyOn(component, 'refreshApplication');
+    const refresh = vi.spyOn(component, 'refreshApplication').mockImplementation(() => {});
     (dialog.querySelector('.primary-button') as HTMLButtonElement).click(); fixture.detectChanges();
     const request = http.expectOne('actions/switch-profile');
     expect(request.request.body).toEqual({profile:'demo'});
     expect(request.request.headers.get('X-Fluxzero-Console')).toBe('1');
     request.flush({accepted:true}); await fixture.whenStable(); fixture.detectChanges();
-    expect(select.disabled).toBeTrue();
+    expect(select.disabled).toBe(true);
     expect(root.textContent).toContain('Switching to demo');
     push({status: {...component.status()!, profiles: {active:'demo', available:['local','demo'], switchSupported:true}}, environments: component.environments()});
     await fixture.whenStable(); fixture.detectChanges();
-    expect(select.textContent).toContain('demo'); expect(select.disabled).toBeFalse();
+    expect(select.textContent).toContain('demo'); expect(select.disabled).toBe(false);
     expect(refresh).toHaveBeenCalledTimes(1);
     http.verify();
   });
@@ -317,9 +317,9 @@ describe('Dev console navigation', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('actions/switch-profile').flush({error:'Profile is invalid'}, {status:409,statusText:'Conflict'});
     await fixture.whenStable(); fixture.detectChanges();
-    expect(select.textContent).toContain('local'); expect(select.disabled).toBeFalse();
+    expect(select.textContent).toContain('local'); expect(select.disabled).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Profile is invalid');
-    connected(false); fixture.detectChanges(); expect(select.disabled).toBeTrue();
+    connected(false); fixture.detectChanges(); expect(select.disabled).toBe(true);
     http.verify();
   });
   it('marks the active profile and supports keyboard navigation and Escape without switching', () => {
@@ -341,27 +341,27 @@ describe('Dev console navigation', () => {
   });
   it('restores Monitoring and pinned navigation choices after recreating the UI', () => {
     const app=fixture.componentInstance;
-    expect(app.monitoringExpanded()).toBeTrue();
+    expect(app.monitoringExpanded()).toBe(true);
     app.toggleMonitoring();app.togglePinnedNavigation();
     app.resizeNavigationWithKeyboard(new KeyboardEvent('keydown',{key:'End'}));
     const restored=TestBed.createComponent(AppComponent);
-    expect(restored.componentInstance.monitoringExpanded()).toBeFalse();
-    expect(restored.componentInstance.sidebarCollapsed()).toBeTrue();
+    expect(restored.componentInstance.monitoringExpanded()).toBe(false);
+    expect(restored.componentInstance.sidebarCollapsed()).toBe(true);
     expect(restored.componentInstance.sidebarWidth()).toBe(520);
     history.replaceState(null,'','#monitoring/logs');
     restored.componentInstance.readRoute();
-    expect(restored.componentInstance.monitoringExpanded()).toBeFalse();
+    expect(restored.componentInstance.monitoringExpanded()).toBe(false);
     restored.destroy();
   });
   it('opens a temporary drawer without changing the saved pinned state and closes on Escape', () => {
     const app=fixture.componentInstance;
     app.togglePinnedNavigation();app.openNavigation();fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('main').hasAttribute('inert')).toBeTrue();
-    expect(fixture.nativeElement.querySelector('aside').hasAttribute('inert')).toBeFalse();
+    expect(fixture.nativeElement.querySelector('main').hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.querySelector('aside').hasAttribute('inert')).toBe(false);
     app.navigationKeyboard(new KeyboardEvent('keydown',{key:'Escape'}));fixture.detectChanges();
-    expect(app.menuOpen()).toBeFalse();expect(app.sidebarCollapsed()).toBeTrue();
+    expect(app.menuOpen()).toBe(false);expect(app.sidebarCollapsed()).toBe(true);
     expect(localStorage.getItem('devboard.sidebarCollapsed')).toBe('true');
-    expect(fixture.nativeElement.querySelector('aside').hasAttribute('inert')).toBeTrue();
+    expect(fixture.nativeElement.querySelector('aside').hasAttribute('inert')).toBe(true);
   });
   it('opens App preview by default and from the home link while honoring explicit environment bookmarks', () => {
     history.replaceState(null, '', location.pathname);
@@ -380,7 +380,7 @@ describe('Dev console navigation', () => {
     fixture.componentInstance.navigate('progress');fixture.detectChanges();
     const badge=fixture.nativeElement.querySelector('a[href="#progress"] .nav-result-badge');
     expect(badge.textContent).toBe('100%');expect(badge.title).toContain('1 of 1 recorded features and fixes completed');
-    expect(badge.classList.contains('in-progress')).toBeFalse();
+    expect(badge.classList.contains('in-progress')).toBe(false);
     expect(fixture.nativeElement.querySelector('h1').textContent).toBe('Progress');
     expect(fixture.nativeElement.querySelector('.milestone-title').textContent).toBe('Booking');
   });
@@ -411,7 +411,7 @@ describe('Dev console navigation', () => {
     const destination: Environment = {...component.environments()[1], id:'c'.repeat(64), projectName:'Workshop',
       projectDirectory:'/projects/workshop', status:'running', consoleUrl:'http://localhost:4500/_fluxzero/dev/'};
     component.environments.update(list => [...list, destination]);
-    const navigate = spyOn(component, 'openEnvironment');
+    const navigate = vi.spyOn(component, 'openEnvironment').mockImplementation(() => {});
     openPicker();
     const search = root.querySelector('[aria-label="Search dev servers"]') as HTMLInputElement;
     expect(document.activeElement).toBe(search);
@@ -420,7 +420,7 @@ describe('Dev console navigation', () => {
     expect(option.href).toBe('http://localhost:4500/_fluxzero/dev/#application');
     (option.querySelector('.server-path') as HTMLElement).click(); fixture.detectChanges();
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate.calls.mostRecent().args[0]).toEqual(destination);
+    expect(navigate.mock.lastCall![0]).toEqual(destination);
     expect(root.querySelector('.server-menu')).toBeNull();
     expect(root.querySelector('.server-picker-button')?.textContent).toContain('repair-cafe');
     expect(document.activeElement).toBe(root.querySelector('[aria-label="Choose workspace"]'));
@@ -483,24 +483,24 @@ describe('Dev console navigation', () => {
   });
   for (const succeeds of [true, false]) it(`starts a stopped project from the manager and ${succeeds ? 'switches after success' : 'stays on failure'}`, async () => {
     const app=fixture.componentInstance;
-    const navigate=spyOn(app,'openEnvironment');
+    const navigate=vi.spyOn(app,'openEnvironment').mockImplementation(() => {});
     const root=fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     const manager=fixture.debugElement.query(By.directive(ProjectManagerComponent)).componentInstance as ProjectManagerComponent;
-    const switchProject=spyOn(manager,'openProject').and.callThrough();
+    const switchProject=vi.spyOn(manager,'openProject');
     const button=root.querySelector('dev-project-manager [aria-label="Switch to project"]') as HTMLButtonElement;
-    expect(button.disabled).toBeTrue(); // The initial fixture has a missing folder.
+    expect(button.disabled).toBe(true); // The initial fixture has a missing folder.
     app.environments.update(list=>list.map(e=>({...e,directoryExists:true})));
     fixture.detectChanges();
-    expect(button.disabled).toBeFalse();
+    expect(button.disabled).toBe(false);
     button.click(); fixture.detectChanges();
-    expect(button.disabled).toBeTrue();
+    expect(button.disabled).toBe(true);
     expect(button.querySelector('.starting-icon')).not.toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     const request=TestBed.inject(HttpTestingController).expectOne('projects/'+'b'.repeat(64)+'/start');
     if(succeeds) request.flush({...app.environments()[1],status:'running',consoleUrl:'http://localhost:4300/_fluxzero/dev/'});
     else request.flush({error:'Could not start project.'},{status:409,statusText:'Conflict'});
-    await switchProject.calls.mostRecent().returnValue;
+    await switchProject.mock.results.at(-1)!.value;
     await fixture.whenStable(); fixture.detectChanges();
     if(succeeds) expect(navigate).toHaveBeenCalledTimes(1);
     else {expect(navigate).not.toHaveBeenCalled();expect(root.querySelector('dev-project-manager [role="alert"]')?.textContent).toContain('Could not start project.');}
@@ -510,13 +510,13 @@ describe('Dev console navigation', () => {
   it('requires confirmation before starting an inactive server and switches only after success', async () => {
     const component = fixture.componentInstance;
     component.environments.update(list => list.map(e => ({...e,directoryExists:true})));
-    const navigate = spyOn(component, 'openEnvironment');
-    const startCommand = spyOn(component, 'startEnvironment').and.callThrough();
+    const navigate = vi.spyOn(component, 'openEnvironment').mockImplementation(() => {});
+    const startCommand = vi.spyOn(component, 'startEnvironment');
     openPicker();
     const root:HTMLElement = fixture.nativeElement;
     (root.querySelector('.inactive-server .server-path') as HTMLElement).click();fixture.detectChanges();
     const dialog = root.querySelector('[aria-labelledby="server-start-title"]') as HTMLDialogElement;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     const http = TestBed.inject(HttpTestingController);
     http.expectNone('projects/' + 'b'.repeat(64) + '/start');
     expect(document.activeElement).toBe(dialog.querySelector('.secondary-button'));
@@ -525,19 +525,19 @@ describe('Dev console navigation', () => {
     openPicker();(root.querySelector('.inactive-server') as HTMLButtonElement).click();fixture.detectChanges();
     (dialog.querySelector('.primary-button') as HTMLButtonElement).click();fixture.detectChanges();
     expect(navigate).not.toHaveBeenCalled();
-    expect((dialog.querySelector('.primary-button') as HTMLButtonElement).disabled).toBeTrue();
+    expect((dialog.querySelector('.primary-button') as HTMLButtonElement).disabled).toBe(true);
     const started:Environment = {...component.environments()[1],status:'running',consoleUrl:'http://localhost:4300/_fluxzero/dev/'};
     http.expectOne('projects/' + 'b'.repeat(64) + '/start').flush(started);
-    await startCommand.calls.mostRecent().returnValue;
+    await startCommand.mock.results.at(-1)!.value;
     await fixture.whenStable();fixture.detectChanges();
-    expect(navigate).toHaveBeenCalledOnceWith(started);
-    expect(dialog.open).toBeFalse();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(started);
+    expect(dialog.open).toBe(false);
   });
   it('keeps the user on the current server when startup fails', async () => {
     const component = fixture.componentInstance;
     component.environments.update(list => list.map(e => ({...e,directoryExists:true})));
-    const navigate = spyOn(component, 'openEnvironment');
-    const startCommand = spyOn(component, 'startEnvironment').and.callThrough();
+    const navigate = vi.spyOn(component, 'openEnvironment').mockImplementation(() => {});
+    const startCommand = vi.spyOn(component, 'startEnvironment');
     openPicker();
     const root:HTMLElement = fixture.nativeElement;
     (root.querySelector('.inactive-server') as HTMLButtonElement).click();fixture.detectChanges();
@@ -546,9 +546,9 @@ describe('Dev console navigation', () => {
     TestBed.inject(HttpTestingController).expectOne('projects/' + 'b'.repeat(64) + '/start')
       .flush({error:'The port is occupied.'},{status:409,statusText:'Conflict'});
     await fixture.whenStable();fixture.detectChanges();
-    expect(navigate).not.toHaveBeenCalled();expect(dialog.open).toBeTrue();
+    expect(navigate).not.toHaveBeenCalled();expect(dialog.open).toBe(true);
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('The port is occupied.');
-    expect((dialog.querySelector('.primary-button') as HTMLButtonElement).disabled).toBeFalse();
+    expect((dialog.querySelector('.primary-button') as HTMLButtonElement).disabled).toBe(false);
   });
   it('updates tests and server history from push without polling, and replaces history on reconnect', () => {
     openTests();
@@ -598,7 +598,7 @@ describe('Dev console navigation', () => {
     push({status:{...fixture.componentInstance.status()!,testOutput:[{sequence:1,module:'customer',text:'<script>example</script>'+ 'x'.repeat(500)}]},environments:[]});
     fixture.detectChanges();
     await fixture.whenStable();fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('dev-test-output') as HTMLElement).hidden).toBeFalse();
+    expect((fixture.nativeElement.querySelector('dev-test-output') as HTMLElement).hidden).toBe(false);
     const output=fixture.nativeElement.querySelector('.test-output pre') as HTMLElement;
     expect(output.textContent).toContain('<script>example</script>');
     expect(output.querySelector('script')).toBeNull();
@@ -616,7 +616,7 @@ describe('Dev console navigation', () => {
     request.flush(null);await fixture.whenStable();
     push({status:{...state,testOutput:[]},environments:[]});fixture.detectChanges();
     expect(root.querySelector('pre')?.textContent).toContain('No test output.');
-    expect((root.querySelector('[aria-label="Clear test output"]') as HTMLButtonElement).disabled).toBeTrue();
+    expect((root.querySelector('[aria-label="Clear test output"]') as HTMLButtonElement).disabled).toBe(true);
     expect(fixture.componentInstance.status()?.testResults).toEqual(state.testResults);
   });
   it('pauses only automatic tests and keeps manual runs and restarts available', async () => {
@@ -634,9 +634,9 @@ describe('Dev console navigation', () => {
     push({status:{...state,testResults:{...state.testResults!,runnable:true,paused:true}},environments:[]});
     fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
     const resume=root.querySelector('[aria-label="Resume"]') as HTMLButtonElement;
-    expect(resume.disabled).toBeFalse();
+    expect(resume.disabled).toBe(false);
     expect(root.querySelector('.test-pause-status')?.textContent).toContain('Automatic tests paused');
-    expect((root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).disabled).toBeFalse();
+    expect((root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).disabled).toBe(false);
     (root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).click();
     http.expectOne('actions/run-tests').flush(null);await fixture.whenStable();
     resume.click();fixture.detectChanges();
@@ -679,16 +679,16 @@ describe('Dev console navigation', () => {
     expect(root.querySelector('.test-output summary')).toBeNull();
     expect(root.querySelector('[aria-label="Hide test output"]')).toBeNull();
     expect(root.querySelector('[aria-label="Rerun"] .bi-arrow-clockwise')).not.toBeNull();
-    expect((root.querySelector('.output-panel') as HTMLElement).hidden).toBeTrue();
+    expect((root.querySelector('.output-panel') as HTMLElement).hidden).toBe(true);
     openOutput();
-    expect((root.querySelector('.output-panel') as HTMLElement).hidden).toBeFalse();
+    expect((root.querySelector('.output-panel') as HTMLElement).hidden).toBe(false);
     expect(root.querySelector('.test-output pre')?.textContent).toContain('retained');
     (root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).click();fixture.detectChanges();
     const request=TestBed.inject(HttpTestingController).expectOne('actions/run-tests');
     expect(request.request.method).toBe('POST');expect(request.request.headers.get('X-Fluxzero-Console')).toBe('1');
     request.flush(null);await fixture.whenStable();
     push({status:{...state,testResults:{...state.testResults!,runnable:true,running:true}},environments:[]});fixture.detectChanges();
-    expect((root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).disabled).toBeTrue();
+    expect((root.querySelector('[aria-label="Rerun"]') as HTMLButtonElement).disabled).toBe(true);
     expect(root.querySelector('.test-status')?.textContent).toContain('Running tests');
   });
   it('keeps monitoring views in the left navigation even without a configured backend', async () => {
@@ -739,12 +739,12 @@ describe('Dev console navigation', () => {
     expect(frame.src).toBe(location.origin + '/?preview=1');
     const source = app.applicationSource();
     app.navigate('projects'); fixture.detectChanges();
-    expect(frame.closest('section')!.hidden).toBeTrue();
+    expect(frame.closest('section')!.hidden).toBe(true);
     push({status: {...status}, environments: app.environments()}); fixture.detectChanges();
     app.navigate('application'); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('iframe[name="dev-application"]')).toBe(frame);
     expect(app.applicationSource()).toBe(source);
-    expect(frame.closest('section')!.hidden).toBeFalse();
+    expect(frame.closest('section')!.hidden).toBe(false);
     expect(fixture.nativeElement.querySelector('[aria-label="Open application full page"]').getAttribute('target')).toBe('_blank');
   });
   it('selects public frontend paths, preserves the frame, and shows individual readiness', () => {
@@ -755,29 +755,29 @@ describe('Dev console navigation', () => {
     app.navigate('application');fixture.detectChanges();
     const frame=root.querySelector<HTMLIFrameElement>('iframe[name="dev-application"]')!;
     const choices=Array.from(root.querySelectorAll<HTMLButtonElement>('.preview-frontend-item'));
-    expect(choices.length).toBe(3);expect(choices[2].disabled).toBeTrue();
+    expect(choices.length).toBe(3);expect(choices[2].disabled).toBe(true);
     expect(choices[2].getAttribute('aria-label')).toContain('starting');expect(choices[1].tabIndex).toBe(0);
     expect(root.querySelector('.application-heading select')).toBeNull();
     const toggle=root.querySelector<HTMLButtonElement>('.preview-nav-toggle')!;
-    toggle.click();fixture.detectChanges();expect(root.querySelector<HTMLElement>('#preview-frontends')!.hidden).toBeTrue();
+    toggle.click();fixture.detectChanges();expect(root.querySelector<HTMLElement>('#preview-frontends')!.hidden).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    toggle.click();fixture.detectChanges();expect(root.querySelector<HTMLElement>('#preview-frontends')!.hidden).toBeFalse();
+    toggle.click();fixture.detectChanges();expect(root.querySelector<HTMLElement>('#preview-frontends')!.hidden).toBe(false);
     expect(frame.src).toBe(location.origin+'/');
     app.applicationLoaded();
-    const navigate=spyOn(app.preview,'navigate').and.callFake(url=>app.preview.url.set(url));
+    const navigate=vi.spyOn(app.preview,'navigate').mockImplementation(url=>app.preview.url.set(url));
     app.navigate('projects');app.menuOpen.set(true);fixture.detectChanges();
     choices[1].click();fixture.detectChanges();
-    expect(app.route()).toBe('application');expect(app.menuOpen()).toBeFalse();
+    expect(app.route()).toBe('application');expect(app.menuOpen()).toBe(false);
     expect(navigate).toHaveBeenCalledWith(location.origin+'/inbox');expect(choices[1].getAttribute('aria-current')).toBe('page');
     app.preview.url.set(location.origin+'/inbox/messages/12');fixture.detectChanges();
     expect(choices[1].getAttribute('aria-current')).toBe('page');
     expect(root.querySelector<HTMLAnchorElement>('[aria-label="Open application full page"]')!.href).toBe(location.origin+'/inbox/messages/12');
     push({status:{...app.status()!,frontends:frontends.map(f=>f.id==='inbox'?{...f,state:'failed'}:f)},environments:app.environments()});fixture.detectChanges();
-    expect(choices[1].disabled).toBeTrue();expect(root.textContent).toContain('inbox is failed');
-    expect(frame.hidden).toBeTrue();expect(root.querySelector('[aria-label="Open application full page"]')).toBeNull();
+    expect(choices[1].disabled).toBe(true);expect(root.textContent).toContain('inbox is failed');
+    expect(frame.hidden).toBe(true);expect(root.querySelector('[aria-label="Open application full page"]')).toBeNull();
     app.selectFrontend('inbox');expect(navigate).toHaveBeenCalledTimes(1);
     push({status:{...app.status()!,frontends},environments:app.environments()});fixture.detectChanges();
-    expect(frame.hidden).toBeFalse();expect(root.querySelector('iframe[name="dev-application"]')).toBe(frame);
+    expect(frame.hidden).toBe(false);expect(root.querySelector('iframe[name="dev-application"]')).toBe(frame);
     app.preview.url.set(location.origin+'/inboxes');fixture.detectChanges();expect(choices[0].getAttribute('aria-current')).toBe('page');
     push({status:{...app.status()!,frontends:frontends.slice(0,1)},environments:app.environments()});fixture.detectChanges();
     expect(root.querySelector('#preview-frontends')).toBeNull();
@@ -801,19 +801,19 @@ describe('Dev console navigation', () => {
       fixture.nativeElement.querySelector('.preview-expand').click(); fixture.detectChanges();
       await new Promise(resolve => setTimeout(resolve, 0));
       await fixture.whenStable(); fixture.detectChanges();
-      expect(app.navigationHidden()).toBeTrue();
+      expect(app.navigationHidden()).toBe(true);
       expect(fixture.nativeElement.querySelector('.preview-expand').getAttribute('aria-label')).toBe('Restore preview');
       expect(fixture.nativeElement.querySelector('.application-heading')).not.toBeNull();
-      expect(fixture.nativeElement.querySelector('.dashboard-shell').classList.contains('preview-expanded')).toBeTrue();
+      expect(fixture.nativeElement.querySelector('.dashboard-shell').classList.contains('preview-expanded')).toBe(true);
       expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.preview-expand'));
       const escape = new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true});
       document.dispatchEvent(escape);
-      expect(escape.defaultPrevented).toBeFalse();
-      expect(app.previewExpanded()).toBeTrue();
+      expect(escape.defaultPrevented).toBe(false);
+      expect(app.previewExpanded()).toBe(true);
       fixture.nativeElement.querySelector('.preview-expand').click(); fixture.detectChanges();
       await new Promise(resolve => setTimeout(resolve, 0));
       await fixture.whenStable(); fixture.detectChanges();
-      expect(app.previewExpanded()).toBeFalse();
+      expect(app.previewExpanded()).toBe(false);
       expect(app.sidebarCollapsed()).toBe(collapsed);
       expect(localStorage.getItem('devboard.sidebarCollapsed')).toBe(saved);
       expect(fixture.nativeElement.querySelector('iframe[name="dev-application"]')).toBe(frame);
@@ -821,13 +821,13 @@ describe('Dev console navigation', () => {
     }
     app.setPreviewExpanded(true);
     app.navigate('projects'); fixture.detectChanges();
-    expect(app.previewExpanded()).toBeFalse();
+    expect(app.previewExpanded()).toBe(false);
   });
   it('copies the full current preview URL',async()=>{
     const app=fixture.componentInstance;app.preview.url.set('http://localhost:4242/#/tickets');
-    const clipboard=spyOn(navigator.clipboard,'writeText').and.resolveTo();
+    const clipboard=vi.spyOn(navigator.clipboard,'writeText').mockResolvedValue(undefined);
     await app.copyPreviewUrl();
-    expect(clipboard).toHaveBeenCalledOnceWith('http://localhost:4242/#/tickets');expect(app.previewCopied()).toBeTrue();
+    expect(clipboard).toHaveBeenCalledExactlyOnceWith('http://localhost:4242/#/tickets');expect(app.previewCopied()).toBe(true);
   });
   it('handles direct app routes and shows an unavailable state without a frame URL', () => {
     history.replaceState(null, '', '#application');
@@ -850,7 +850,7 @@ describe('Dev console navigation', () => {
     (root.querySelector('[aria-label="Choose workspace"]') as HTMLButtonElement).click();fixture.detectChanges();
     (root.querySelector('.manage-projects') as HTMLButtonElement).click();fixture.detectChanges();
     const dialog=root.querySelector('dev-project-manager dialog') as HTMLDialogElement;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     expect(dialog.textContent).toContain('Folder not found');
     (dialog.querySelector('.toolbar .primary-button') as HTMLButtonElement).click();fixture.detectChanges();
     const http=TestBed.inject(HttpTestingController);
@@ -859,7 +859,7 @@ describe('Dev console navigation', () => {
     browse.flush({path:'/projects',parent:'/',folders:[],truncated:false,project:false});
     await fixture.whenStable();fixture.detectChanges();
     expect((dialog.querySelector('[aria-label="Folder path"]') as HTMLInputElement).value).toBe('/projects');
-    expect((dialog.querySelector('.dialog-actions .primary-button') as HTMLButtonElement).disabled).toBeTrue();
+    expect((dialog.querySelector('.dialog-actions .primary-button') as HTMLButtonElement).disabled).toBe(true);
     http.expectNone('projects/create');
     (dialog.querySelector('.dialog-cancel') as HTMLButtonElement).click();fixture.detectChanges();
     expect(dialog.textContent).toContain('Manage projects');
@@ -871,7 +871,7 @@ describe('Dev console navigation', () => {
     fixture.detectChanges();
     const dialog = root.querySelector('dev-project-rename dialog') as HTMLDialogElement;
     const input = dialog.querySelector('input')!;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     expect(input.value).toBe('repair-cafe');
     input.value = '  My workshop  '; input.dispatchEvent(new Event('input'));
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', {cancelable: true}));
@@ -881,13 +881,13 @@ describe('Dev console navigation', () => {
     expect(request.request.headers.get('X-Fluxzero-Console')).toBe('1');
     request.flush({error: 'Try again'}, {status: 503, statusText: 'Unavailable'});
     await fixture.whenStable(); fixture.detectChanges();
-    expect(dialog.open).toBeTrue(); expect(input.value).toBe('  My workshop  ');
+    expect(dialog.open).toBe(true); expect(input.value).toBe('  My workshop  ');
     expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Try again');
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', {cancelable: true}));
     request = http.expectOne('projects/' + 'a'.repeat(64) + '/rename');
     request.flush({...fixture.componentInstance.current()!, projectName: 'My workshop'});
     await fixture.whenStable(); fixture.detectChanges();
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     expect(root.querySelector('.current-project-title')?.textContent).toContain('My workshop');
     expect(root.querySelector('[aria-label="Choose workspace"]')?.textContent).toContain('My workshop');
   });
@@ -901,8 +901,8 @@ describe('Dev console navigation', () => {
     expect(root.querySelector('.environment-tests')).toBeNull();
     expect(root.querySelector('.environment-eyebrow')).toBeNull();
     expect(root.querySelector('.tests-card h2,.tests-card h3')).toBeNull();
-    expect(root.querySelector('.infrastructure-section')?.contains(root.querySelectorAll('.component-table')[1])).toBeTrue();
-    expect(root.querySelector('.applications-section')?.contains(root.querySelector('.infrastructure-section'))).toBeFalse();
+    expect(root.querySelector('.infrastructure-section')?.contains(root.querySelectorAll('.component-table')[1])).toBe(true);
+    expect(root.querySelector('.applications-section')?.contains(root.querySelector('.infrastructure-section'))).toBe(false);
     expect(root.querySelector('.component-table tbody tr th')?.textContent).toContain('Repair Café');
     expect(root.querySelector('.application-actions .application-link')).toBeNull();
     expect(root.querySelector('.infrastructure-section .component-table')?.textContent).toContain('120.0 MiB');
@@ -1024,12 +1024,12 @@ describe('Dev console navigation', () => {
       const graph = root.querySelector(selector + ' dev-resource-graph')!;
       (graph.querySelector('button') as HTMLButtonElement).click(); fixture.detectChanges();
       const dialog = graph.querySelector('dialog')!;
-      expect(dialog.open).toBeTrue();
+      expect(dialog.open).toBe(true);
       expect(dialog.querySelector('h2')!.textContent).toBe(title);
       expect(dialog.querySelector('.graph-line')).not.toBeNull();
       (dialog.querySelector('button') as HTMLButtonElement).click();
       await fixture.whenStable(); fixture.detectChanges();
-      expect(dialog.open).toBeFalse();
+      expect(dialog.open).toBe(false);
     }
   });
   it('keeps resource columns equal while adapting to longer formatted values', () => {
@@ -1048,14 +1048,14 @@ describe('Dev console navigation', () => {
     expect(root.querySelector('.infrastructure-section .component-storage')!.textContent).toContain('512.0 MiB / 1.0 TiB');
   });
   it('fits long project names and paths without horizontal scroll in the compact layout', () => {
-    if (matchMedia('(min-width:1201px)').matches) return;
+    expect(window.innerWidth).toBeLessThanOrEqual(1200);
     const root: HTMLElement = fixture.nativeElement;
     fixture.componentInstance.status.update(s => s ? {...s, project:'customer-'.repeat(15), projectDirectory:'/projects/'+'nested-folder/'.repeat(15),
       components:s.components!.map(c => c.application ? {...c,name:'CustomerApplication'.repeat(10)} : c)} : s);
     fixture.componentInstance.environments.update(projects => projects.map((p, index) => ({...p,projectName:'OtherProject'.repeat(20),projectDirectory:'/projects/'+'long-folder/'.repeat(15)+index})));
     fixture.detectChanges();
     for (const element of root.querySelectorAll('.current-project,.component-table-scroll,.project-table,.page')) {
-      expect(element.scrollWidth).withContext(element.className).toBeLessThanOrEqual(element.clientWidth + 1);
+      expect(element.scrollWidth, element.className).toBeLessThanOrEqual(element.clientWidth + 1);
     }
   });
   it('confirms maintenance before dispatching the protected DOM command', async () => {
@@ -1072,7 +1072,7 @@ describe('Dev console navigation', () => {
     expect(request.request.headers.get('X-Fluxzero-Console')).toBe('1');
     request.flush(null);
     await fixture.whenStable(); fixture.detectChanges();
-    expect((root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).disabled).toBeTrue();
+    expect((root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).disabled).toBe(true);
   });
   it('cancels the full restart without resetting data', () => {
     chooseCompleteEnvironment();
@@ -1080,11 +1080,11 @@ describe('Dev console navigation', () => {
     (root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     const dialog = root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     expect(document.activeElement).toBe(dialog.querySelector('[autofocus]'));
     expect(dialog.querySelector('input')).toBeNull();
     (dialog.querySelector('.secondary-button') as HTMLButtonElement).click();
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     TestBed.inject(HttpTestingController).expectNone('actions/restart-devserver');
   });
   it('requires confirmation on every full restart, including with a legacy opt-out', async () => {
@@ -1095,13 +1095,13 @@ describe('Dev console navigation', () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       (root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBeTrue();
+      expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBe(true);
       expect(root.querySelector('dev-environment .maintenance-confirm input')).toBeNull();
       http.expectNone('actions/restart-devserver');
       (root.querySelector('dev-environment .maintenance-confirm .primary-button') as HTMLButtonElement).click();
       http.expectOne('actions/restart-devserver').flush(null);
       await fixture.whenStable();
-      expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBeFalse();
+      expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBe(false);
       fixture.componentInstance.status.update(s => s ? {...s, maintenance: {...s.maintenance, busy:false, error:''}} : s);
       fixture.detectChanges();
     }
@@ -1178,17 +1178,17 @@ describe('Dev console navigation', () => {
     fixture.detectChanges();
     (root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBeTrue();
+    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBe(true);
     expect(root.querySelector('dev-environment .maintenance-confirm input')).toBeNull();
     (root.querySelector('dev-environment .maintenance-confirm .secondary-button') as HTMLButtonElement).click();
     (root.querySelector('[aria-label="Restart all"]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBeTrue();
+    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBe(true);
     TestBed.inject(HttpTestingController).expectNone('actions/restart-devserver');
     (root.querySelector('dev-environment .maintenance-confirm .primary-button') as HTMLButtonElement).click();
     TestBed.inject(HttpTestingController).expectOne('actions/restart-devserver').flush(null);
     await fixture.whenStable();
-    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBeFalse();
+    expect(root.querySelector<HTMLDialogElement>('dev-environment .maintenance-confirm')!.open).toBe(false);
   });
   it('keeps a stopped customer application separate from a running development environment', () => {
     const root: HTMLElement = fixture.nativeElement;
@@ -1205,7 +1205,7 @@ describe('Dev console navigation', () => {
     expect(rows[0].querySelector('.badge')?.textContent).toBe('stopped');
     expect(rows[0].querySelector('dev-resource-detail')).toBeNull();
     expect(rows[0].querySelector('.application-link')).toBeNull();
-    expect((root.querySelector('[aria-label="Restart apps"]') as HTMLButtonElement).disabled).toBeTrue();
+    expect((root.querySelector('[aria-label="Restart apps"]') as HTMLButtonElement).disabled).toBe(true);
     expect(rows[1].querySelector('.badge')?.textContent).toBe('running');
     expect(rows[1].querySelector('.component-memory')?.textContent).toBe('120.0 MiB');
   });
@@ -1221,7 +1221,7 @@ describe('Dev console navigation', () => {
     expect(rows.length).toBe(2);
     expect(rows[0].querySelector('th')?.textContent).toContain('Customer');
     expect(rows[1].querySelector('.badge')?.textContent).toBe('degraded');
-    expect(rows[1].querySelector('.badge')?.classList.contains('degraded')).toBeTrue();
+    expect(rows[1].querySelector('.badge')?.classList.contains('degraded')).toBe(true);
     const statusDetail = rows[1].querySelector('dev-resource-detail')!;
     statusDetail.dispatchEvent(new MouseEvent('mouseenter')); fixture.detectChanges();
     expect(statusDetail.querySelector('[role=tooltip]')?.textContent).toContain('Monitoring database');
@@ -1242,7 +1242,7 @@ describe('Dev console navigation', () => {
     graphButton.click(); fixture.detectChanges();
     memoryDetail.dispatchEvent(new MouseEvent('mouseleave')); fixture.detectChanges();
     const graph = memoryDetail.querySelector<HTMLDialogElement>('dialog')!;
-    expect(graph.open).toBeTrue();
+    expect(graph.open).toBe(true);
     expect(graph.textContent).toContain('Supervisor · Memory');
     (graph.querySelector('[aria-label="Close graph"]') as HTMLButtonElement).click(); fixture.detectChanges();
     expect(document.activeElement).toBe(graphButton);
@@ -1379,14 +1379,14 @@ describe('Dev console navigation', () => {
       }
       expect(button.querySelector('.spinner-border[role="status"]')).not.toBeNull();
       expect(button.querySelector('.bi-arrow-clockwise')).toBeNull();
-      expect(button.disabled).toBeTrue();
+      expect(button.disabled).toBe(true);
       expect(fixture.nativeElement.querySelectorAll('.spinner-border').length).toBe(1);
       expect(fixture.nativeElement.textContent).not.toContain('Maintenance in progress');
       const request = TestBed.inject(HttpTestingController).expectOne('actions/' + action);
       expect(request.request.headers.get('X-Fluxzero-Console')).toBe('1');
       request.flush(null);
       await fixture.whenStable();
-      expect(fixture.nativeElement.querySelector('dev-environment .maintenance-confirm').open).toBeFalse();
+      expect(fixture.nativeElement.querySelector('dev-environment .maintenance-confirm').open).toBe(false);
       expect(button.querySelector('.spinner-border')).not.toBeNull();
       const status = fixture.componentInstance.status()!;
       push({status:{...status,maintenance:{...status.maintenance,busy:true,error:''}},environments:[]});
@@ -1396,7 +1396,7 @@ describe('Dev console navigation', () => {
       await fixture.whenStable();
       expect(button.querySelector('.spinner-border')).toBeNull();
       expect(button.querySelector('.bi-arrow-clockwise')).not.toBeNull();
-      expect(button.disabled).toBeFalse();
+      expect(button.disabled).toBe(false);
     });
   }
   it('shows restart progress only after confirmation and restores it after a reconnect snapshot', async () => {
@@ -1417,25 +1417,25 @@ describe('Dev console navigation', () => {
     connected(true); await fixture.whenStable();
     expect(button.querySelector('.spinner-border')).toBeNull();
     expect(button.querySelector('.bi-arrow-clockwise')).not.toBeNull();
-    expect(button.disabled).toBeFalse();
+    expect(button.disabled).toBe(false);
   });
   it('restores the icon when the maintenance request fails', async () => {
     const environment = fixture.debugElement.query(By.directive(EnvironmentComponent)).componentInstance as EnvironmentComponent;
-    const maintain = spyOn(environment,'maintain').and.callThrough();
+    const maintain = vi.spyOn(environment,'maintain');
     const button = fixture.nativeElement.querySelector('[aria-label="Restart apps"]') as HTMLButtonElement;
     button.click(); fixture.detectChanges();
     TestBed.inject(HttpTestingController).expectOne('actions/restart-application')
       .flush({error:'Unable to restart application.'},{status:503,statusText:'Unavailable'});
-    await maintain.calls.mostRecent().returnValue;
+    await maintain.mock.results.at(-1)!.value;
     await fixture.whenStable();
     expect(button.querySelector('.spinner-border')).toBeNull();
-    expect(button.disabled).toBeFalse();
+    expect(button.disabled).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Unable to restart application.');
   });
   it('restores the icon after sixty seconds without a completion update and allows retrying', async () => {
     const nativeTimeout = window.setTimeout.bind(window);
     let expire: () => void = () => {throw Error('Maintenance timeout was not scheduled');};
-    spyOn(window,'setTimeout').and.callFake(((handler: TimerHandler, delay?: number, ...args: any[]) => {
+    vi.spyOn(window,'setTimeout').mockImplementation(((handler: TimerHandler, delay?: number, ...args: any[]) => {
       if (delay === 60_000) expire = handler as () => void;
       return nativeTimeout(handler,delay,...args);
     }) as typeof window.setTimeout);
@@ -1449,7 +1449,7 @@ describe('Dev console navigation', () => {
     expect(button.querySelector('.spinner-border')).not.toBeNull();
     connected(false); expire(); await fixture.whenStable();
     expect(button.querySelector('.spinner-border')).toBeNull();
-    expect(button.disabled).toBeFalse();
+    expect(button.disabled).toBe(false);
     button.click(); fixture.detectChanges();
     fixture.nativeElement.querySelector('dev-environment .maintenance-confirm .primary-button').click(); fixture.detectChanges();
     expect(button.querySelector('.spinner-border')).not.toBeNull();
@@ -1470,7 +1470,7 @@ describe('Dev console navigation', () => {
     expect(localStorage.getItem('dashboardTheme')).toBe('system');
     fixture.componentInstance.setTheme('light');
     media.dispatchEvent(new Event('change'));
-    expect(fixture.componentInstance.dark()).toBeFalse();
+    expect(fixture.componentInstance.dark()).toBe(false);
     delete (media as any).matches;
   });
   it('shows connection health and the theme menu in the sidebar without a top bar', () => {

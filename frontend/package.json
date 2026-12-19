@@ -5,7 +5,7 @@
   "scripts" : {
     "build" : "ng build",
     "package:monitoring" : "node ../scripts/prepare-monitoring.mjs",
-    "test" : "ng test --watch=false --browsers=ChromeHeadlessTests"
+    "test" : "ng test --watch=false"
   },
   "dependencies" : {
     "@angular/common" : "22.3.3",
@@ -20,13 +20,9 @@
     "@angular/build" : "22.3.1",
     "@angular/cli" : "22.3.1",
     "@angular/compiler-cli" : "22.3.3",
-    "@types/jasmine" : "7.0.0",
-    "jasmine-core" : "7.0.2",
-    "karma" : "6.4.4",
-    "karma-chrome-launcher" : "3.2.0",
-    "karma-coverage" : "2.2.1",
-    "karma-jasmine" : "5.1.0",
-    "karma-jasmine-html-reporter" : "2.3.0",
-    "typescript" : "6.0.3"
+    "@vitest/browser-playwright" : "5.1.2",
+    "playwright" : "1.66.1",
+    "typescript" : "6.0.3",
+    "vitest" : "5.1.2"
   }
 }

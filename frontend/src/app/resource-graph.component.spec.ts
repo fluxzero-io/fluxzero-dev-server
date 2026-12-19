@@ -28,7 +28,7 @@ describe('Resource graph dialog', () => {
     fixture.componentRef.setInput('samples',[sample(5000,mib),sample(10000,2*mib),sample(15000,3*mib)]);
     fixture.detectChanges();
     expect(fixture.componentInstance.peak()).toBe(3*mib);
-    expect(fixture.nativeElement.querySelector('dialog').open).toBeTrue();
+    expect(fixture.nativeElement.querySelector('dialog').open).toBe(true);
   });
   it('preserves missing measurements as gaps and excludes expired peaks', () => {
     fixture.componentRef.setInput('samples',[sample(0,100*mib),sample(305000,mib),sample(310000,null),sample(315000,2*mib)]);
@@ -50,12 +50,12 @@ describe('Resource graph dialog', () => {
     const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
     trigger.click(); fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     expect(dialog.getAttribute('aria-labelledby')).toBe(fixture.nativeElement.querySelector('h2').id);
     expect(document.activeElement).toBe(dialog.querySelector('button'));
     dialog.querySelector('button')!.click();
     await fixture.whenStable(); fixture.detectChanges();
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
   });
   it('dismisses only a complete backdrop click, not padding or a drag out of the graph', () => {
@@ -66,19 +66,19 @@ describe('Resource graph dialog', () => {
     const outside = {clientX:rect.left - 8,clientY:rect.top - 8,bubbles:true};
     dialog.dispatchEvent(new PointerEvent('pointerdown', inside));
     dialog.dispatchEvent(new MouseEvent('click', inside));
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     dialog.dispatchEvent(new PointerEvent('pointerdown', inside));
     dialog.dispatchEvent(new MouseEvent('click', outside));
-    expect(dialog.open).toBeTrue();
+    expect(dialog.open).toBe(true);
     dialog.dispatchEvent(new PointerEvent('pointerdown', outside));
     dialog.dispatchEvent(new MouseEvent('click', outside));
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.graph-button'));
   });
   it('closes on the native Escape cancel event', () => {
     fixture.componentInstance.open(); fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
     dialog.dispatchEvent(new Event('cancel', {cancelable:true}));
-    expect(dialog.open).toBeFalse();
+    expect(dialog.open).toBe(false);
   });
 });
