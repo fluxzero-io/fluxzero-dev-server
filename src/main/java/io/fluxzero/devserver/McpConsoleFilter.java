@@ -18,11 +18,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.spi.FilterReply;
 
+import static io.fluxzero.devserver.McpLogAdapter.Kind.CLIENT_DISCONNECT;
+
 /** Expected client closures are retained at INFO in structured logs, outside the warning console. */
 public final class McpConsoleFilter extends Filter<ILoggingEvent> {
     @Override
     public FilterReply decide(ILoggingEvent event) {
-        return EmbeddedLogCapture.expectedClientDisconnect(event)
-                ? FilterReply.DENY : FilterReply.NEUTRAL;
+        return McpLogAdapter.classify(event) == CLIENT_DISCONNECT ? FilterReply.DENY : FilterReply.NEUTRAL;
     }
 }

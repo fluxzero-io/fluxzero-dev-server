@@ -14,49 +14,97 @@
 
 package io.fluxzero.devserver;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.LoggingEvent;
+import ch.qos.logback.classic.spi.LoggingEventVO;
+import ch.qos.logback.core.spi.FilterReply;
+import io.modelcontextprotocol.spec.McpTransportException;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+
+import static ch.qos.logback.core.spi.FilterReply.DENY;
+import static ch.qos.logback.core.spi.FilterReply.NEUTRAL;
+import static io.fluxzero.devserver.McpLogAdapter.Kind.CLIENT_DISCONNECT;
+import static io.fluxzero.devserver.McpLogAdapter.Kind.NOT_MCP;
+import static io.fluxzero.devserver.McpLogAdapter.Kind.OTHER_MCP;
+import static io.fluxzero.devserver.McpLogAdapter.classify;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class McpDisconnectClassificationTest {
-    @Test void configuredConsoleOmitsExpectedClosureButKeepsRealFailures() {
-        var root = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    private static final Logger MCP = (Logger) LoggerFactory.getLogger("io.modelcontextprotocol.server.McpAsyncServer");
+    private static final String SEND = "Failed to send message to session abc";
+    private static final String NOTIFY = "Failed to notify session abc of resource update for fluxzero://example";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Client disconnected", "Stream closed", "Stream is not available", "Stream not available"})
+    void recognizesClosuresDuringSendKeepAliveAndResourceNotification(String reason) {
+        assertEquals(CLIENT_DISCONNECT, classify(event(SEND + ": " + reason)));
+        assertEquals(CLIENT_DISCONNECT, classify(event("Failed to send keep-alive ping to session abc: " + reason)));
+        assertEquals(CLIENT_DISCONNECT, classify(notification(new IOException(reason))));
+    }
+
+    @Test
+    void leavesUnrelatedFailuresVisibleEvenWhenTheyMentionAClosedStream() {
+        var closed = new IOException("Client disconnected");
+        assertEquals(OTHER_MCP, classify(event("Failed to initialize transport: Client disconnected")));
+        assertEquals(OTHER_MCP, classify(event(NOTIFY, closed)));
+        assertEquals(OTHER_MCP, classify(event(NOTIFY, new McpTransportException("Initialization", closed))));
+        assertEquals(OTHER_MCP, classify(notification(new IllegalStateException("Client disconnected"))));
+        assertEquals(OTHER_MCP, classify(notification(new IOException())));
+        assertEquals(OTHER_MCP, classify(event(null)));
+    }
+
+    @Test
+    void recognizesTheSameClosureInASerializedLogEvent() {
+        var event = notification(new IOException("Client disconnected"));
+        assertEquals(CLIENT_DISCONNECT, classify(LoggingEventVO.build(event)));
+    }
+
+    @Test
+    void keepsTimeoutsAndUnknownProtocolErrorsVisible() {
+        assertEquals(OTHER_MCP, classify(notification(new SocketTimeoutException("Stream closed"))));
+        assertEquals(OTHER_MCP, classify(event(SEND + ": invalid protocol: Client disconnected")));
+    }
+
+    @Test
+    void leavesOtherLoggersAlone() {
+        var other = event(SEND + ": Client disconnected");
+        other.setLoggerName("customer.Handler");
+        assertEquals(NOT_MCP, classify(other));
+        assertEquals(NEUTRAL, consoleDecision(other));
+    }
+
+    @Test
+    void configuredConsoleOmitsExpectedClosureButKeepsProtocolFailures() {
+        assertEquals(DENY, consoleDecision(event(SEND + ": Client disconnected")));
+        assertEquals(DENY, consoleDecision(notification(new IOException("Client disconnected"))));
+        assertEquals(NEUTRAL, consoleDecision(event(SEND + ": invalid protocol")));
+        assertEquals(NEUTRAL, consoleDecision(notification(new IOException("invalid protocol"))));
+    }
+
+    private static FilterReply consoleDecision(LoggingEvent event) {
+        var root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         var console = root.getAppender("STDOUT");
         assertNotNull(console);
-        var expected = new ch.qos.logback.classic.spi.LoggingEvent();
-        expected.setLoggerName("io.modelcontextprotocol.spec.McpTransport");
-        expected.setLevel(ch.qos.logback.classic.Level.ERROR);
-        expected.setMessage("Failed to send message to session abc: Client disconnected");
-        assertEquals(ch.qos.logback.core.spi.FilterReply.DENY, console.getFilterChainDecision(expected));
-        var failure = new ch.qos.logback.classic.spi.LoggingEvent();
-        failure.setLoggerName("io.modelcontextprotocol.spec.McpTransport");
-        failure.setLevel(ch.qos.logback.classic.Level.ERROR);
-        failure.setMessage("Failed to send message to session abc: invalid protocol");
-        assertEquals(ch.qos.logback.core.spi.FilterReply.NEUTRAL, console.getFilterChainDecision(failure));
+        return console.getFilterChainDecision(event);
     }
 
-    @Test void onlySuppressesTransportNotificationsCausedByClientClosure() {
-        var root = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
-        var console = root.getAppender("STDOUT");
-        for (String reason : java.util.List.of("Client disconnected", "invalid protocol")) {
-            var event = new ch.qos.logback.classic.spi.LoggingEvent();
-            event.setLoggerName("io.modelcontextprotocol.server.McpAsyncServer");
-            event.setLevel(ch.qos.logback.classic.Level.ERROR);
-            event.setMessage("Failed to notify session abc of resource update for fluxzero://environment/current/diagnostics");
-            event.setThrowableProxy(new ch.qos.logback.classic.spi.ThrowableProxy(
-                    new io.modelcontextprotocol.spec.McpTransportException(
-                            "Failed to send message to session abc", new java.io.IOException(reason))));
-            assertEquals(reason.equals("Client disconnected") ? ch.qos.logback.core.spi.FilterReply.DENY
-                    : ch.qos.logback.core.spi.FilterReply.NEUTRAL, console.getFilterChainDecision(event));
-        }
+    private static LoggingEvent notification(Exception cause) {
+        return event(NOTIFY, new McpTransportException(SEND, cause));
     }
 
-    @Test void onlyRecognizesKnownClientClosureMessages() {
-        String logger = "io.modelcontextprotocol.spec.McpServerSession";
-        assertTrue(EmbeddedLogCapture.expectedClientDisconnect(logger, "Failed to send message to session abc: Client disconnected"));
-        assertTrue(EmbeddedLogCapture.expectedClientDisconnect(logger, "Failed to send keep-alive ping to session abc: Stream closed"));
-        assertFalse(EmbeddedLogCapture.expectedClientDisconnect(logger, "Failed to send message to session abc: invalid protocol"));
-        assertFalse(EmbeddedLogCapture.expectedClientDisconnect(logger, "Failed to initialize transport: Client disconnected"));
-        assertFalse(EmbeddedLogCapture.expectedClientDisconnect("customer.Handler", "Failed to send message to session abc: Client disconnected"));
-        assertFalse(EmbeddedLogCapture.expectedClientDisconnect(logger, null));
+    private static LoggingEvent event(String message) {
+        return event(message, null);
+    }
+
+    private static LoggingEvent event(String message, Throwable failure) {
+        return new LoggingEvent(null, MCP, Level.ERROR, message, failure, null);
     }
 }
