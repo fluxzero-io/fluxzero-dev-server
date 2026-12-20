@@ -23,6 +23,9 @@ import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
 import org.slf4j.LoggerFactory;
 
+import static io.fluxzero.devserver.McpLogAdapter.Kind.CLIENT_DISCONNECT;
+import static io.fluxzero.devserver.McpLogAdapter.Kind.NOT_MCP;
+
 final class EmbeddedLogCapture implements AutoCloseable {
     private final LoggerContext context;
     private final Logger rootLogger;
@@ -64,7 +67,6 @@ final class EmbeddedLogCapture implements AutoCloseable {
     }
 
     private static final class CaptureAppender extends AppenderBase<ILoggingEvent> {
-        private static final String MCP_LOGGER_PREFIX = "io.modelcontextprotocol.";
         private final DevLogStore store;
 
         private CaptureAppender(DevLogStore store) {
@@ -73,30 +75,23 @@ final class EmbeddedLogCapture implements AutoCloseable {
 
         @Override
         protected void append(ILoggingEvent event) {
-            ServiceIdentity identity = identity(event.getLoggerName());
             String message = event.getFormattedMessage();
             if (event.getThrowableProxy() != null) {
                 message += System.lineSeparator() + ThrowableProxyUtil.asString(event.getThrowableProxy());
             }
-            DevLogEvent.Level level = expectedClientDisconnect(event)
-                    ? DevLogEvent.Level.INFO : level(event.getLevel());
-            if (mcpLibraryLogger(event.getLoggerName())) {
-                // The SDK logs per-client transport failures. DevMcpServer owns global MCP lifecycle health.
-                store.embeddedTelemetry(identity.source(), identity.serviceType(), identity.serviceId(), level,
-                                        message);
-            } else {
-                store.embedded(identity.source(), identity.serviceType(), identity.serviceId(), level, message);
+            var kind = McpLogAdapter.classify(event);
+            var severity = level(event.getLevel());
+            if (kind == NOT_MCP) {
+                var identity = identity(event.getLoggerName());
+                store.embedded(identity.source(), identity.serviceType(), identity.serviceId(), severity, message);
+                return;
             }
-        }
-
-        private static boolean mcpLibraryLogger(String loggerName) {
-            return loggerName != null && loggerName.startsWith(MCP_LOGGER_PREFIX);
+            // DevMcpServer owns global health. SDK logs describe individual client sessions.
+            store.embeddedTelemetry("mcp", "infrastructure", "mcp",
+                                    kind == CLIENT_DISCONNECT ? DevLogEvent.Level.INFO : severity, message);
         }
 
         private static ServiceIdentity identity(String loggerName) {
-            if (mcpLibraryLogger(loggerName)) {
-                return new ServiceIdentity("mcp", "infrastructure", "mcp");
-            }
             if (loggerName != null && loggerName.startsWith("io.fluxzero.testserver")) {
                 return new ServiceIdentity("runtime", "infrastructure", "runtime");
             }
@@ -121,29 +116,6 @@ final class EmbeddedLogCapture implements AutoCloseable {
                 default -> DevLogEvent.Level.INFO;
             };
         }
-    }
-
-    static boolean expectedClientDisconnect(ILoggingEvent event) {
-        String logger = event.getLoggerName();
-        String message = event.getFormattedMessage();
-        if (expectedClientDisconnect(logger, message)) return true;
-
-        // A failed resource notification can report the same disconnect as a wrapped transport failure.
-        var transport = event.getThrowableProxy();
-        if (message == null || !message.startsWith("Failed to notify session ") || transport == null
-                || !io.modelcontextprotocol.spec.McpTransportException.class.getName().equals(transport.getClassName())
-                || transport.getCause() == null || !"java.io.IOException".equals(transport.getCause().getClassName())) {
-            return false;
-        }
-        return expectedClientDisconnect(logger, transport.getMessage() + ": " + transport.getCause().getMessage());
-    }
-
-    static boolean expectedClientDisconnect(String logger, String message) {
-        if (logger == null || !logger.startsWith("io.modelcontextprotocol.") || message == null) return false;
-        return (message.startsWith("Failed to send message to session ")
-                || message.startsWith("Failed to send keep-alive ping to session "))
-                && (message.endsWith(": Client disconnected") || message.endsWith(": Stream closed")
-                    || message.endsWith(": Stream is not available") || message.endsWith(": Stream not available"));
     }
 
     private record ServiceIdentity(String source, String serviceType, String serviceId) {
