@@ -43,6 +43,11 @@ These indicators clear on recovery and do not surface historical log errors or o
 Detailed diagnostics remain available through MCP.
 
 Workspace also shows the server's relative start time, with its exact local timestamp on hover.
+The sidebar adapts to the window width. Drag its edge or use the arrow keys to set a preferred width.
+Double-click the edge or press Enter while it has focus to restore automatic sizing. Narrow windows temporarily
+limit the sidebar width or use a drawer, preserving the desktop preference. Workspace moves the controls
+below the project name and folder when there is too little space beside them.
+
 The Startup commands page, labeled Startup directly below Tests in navigation, lists reported startup actions in execution order with readable names and individual results.
 Actions are visible by default, with search and All, Completed, Failed and Pending filters. Pending includes blocked
 actions, whose rows retain their Blocked status. Large lists offer Show more after 50 entries. Expand a command to load its JSON (type, revision and payload), then use Copy to copy the displayed JSON.

@@ -9,7 +9,7 @@ a:hover { text-decoration: underline; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--dashboard-active); outline-offset: 3px; }
 [hidden] { display: none !important; }
 .dashboard-shell { display: flex; min-height: 100dvh; -webkit-font-smoothing: antialiased; }
-.dashboard-sidebar { width: 300px; flex: 0 0 300px; height: 100dvh; position: sticky; top: 0; padding: 24px 22px 16px; background: var(--dashboard-sidebar-bg); border-right: 1px solid var(--dashboard-border); box-shadow: var(--dashboard-sidebar-shadow); display: flex; flex-direction: column; z-index: 20; }
+.dashboard-sidebar { width: var(--sidebar-width, 300px); flex: 0 0 auto; height: 100dvh; position: sticky; top: 0; padding: 24px 22px 16px; background: var(--dashboard-sidebar-bg); border-right: 1px solid var(--dashboard-border); box-shadow: var(--dashboard-sidebar-shadow); display: flex; flex-direction: column; z-index: 20; }
 .dashboard-brand { display: flex; align-items: center; gap: 12px; min-height: 80px; margin-bottom: 28px; }
 .brand-mark { width: 80px; height: 80px; flex: 0 0 80px; object-fit: contain; }
 .brand-home {display:flex;flex-shrink:0;border-radius:8px;}
@@ -90,7 +90,7 @@ tbody tr:hover { background: var(--dashboard-panel-soft); }
 .error-banner { padding: 12px 32px; color: var(--dashboard-danger-text); background: var(--dashboard-danger-bg); }
 .mobile-menu, .nav-backdrop { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-@media(max-width: 900px) { .dashboard-sidebar { width: 250px; flex-basis: 250px; padding: 20px 14px; }.page { padding: 24px; } }
+@media(max-width: 900px) { .dashboard-sidebar { padding: 20px 14px; }.page { padding: 24px; } }
 @media(max-width: 650px) { .dashboard-sidebar { position: fixed; left: -300px; transition: left .2s; }.dashboard-sidebar.open { left: 0; }.mobile-menu { display: inline-flex; position: absolute; left: 10px; top: 16px; z-index: 10; }.nav-backdrop { display: block; position: fixed; inset: 0; background: #0006; border: 0; z-index: 19; }main h1 {padding-left:38px;}.monitoring-page {padding-top:24px;gap:20px;}.monitoring-heading h1 {font-size:26px;}.page { padding: 24px 16px; }.page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }td, th { padding: 14px 12px; }.project-name { flex-wrap: wrap; gap: 6px; }.project-path { min-width: 160px; }.resource-list { grid-template-columns: 1fr; gap: 8px; }.resource-list dd { margin-bottom: 10px; } }
 
 .current-project { background: var(--dashboard-surface); border: 1px solid var(--dashboard-border); border-radius: 8px; padding: 24px; margin-bottom: 32px; box-shadow: var(--dashboard-card-shadow); }
@@ -115,7 +115,7 @@ dev-project-path { display: inline-flex; align-items: center; gap: 6px; max-widt
 .remove-project:hover { color: var(--dashboard-danger-text); background: var(--dashboard-danger-bg); }
 button:disabled { opacity: .35; cursor: default; }
 
-.project-title-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.project-title-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .project-title-row h1, .project-title-row .current-project-title { margin: 0; }
 .application-link { flex-shrink: 0; font-size: 14px; }
 
@@ -217,7 +217,7 @@ dev-projects {display:block;container-type:inline-size;}
 
 /* Environment overview: reuse dashboard colors, with a softer workspace hierarchy. */
 select:focus-visible {outline:2px solid var(--dashboard-active);outline-offset:3px;}
-.project-page {max-width:1440px;}
+dev-environment > section {container:workspace / inline-size;}
 .project-page > .page-heading {margin-bottom:28px;}
 .project-page > .page-heading p {font-size:14px;}
 .current-project {padding:0;background:transparent;border:0;box-shadow:none;}
@@ -266,7 +266,7 @@ select:focus-visible {outline:2px solid var(--dashboard-active);outline-offset:3
 .infrastructure-section .component-table tbody .component-status {grid-column:1;grid-row:2;margin-bottom:0;}
 .infrastructure-section .component-table tbody .component-memory {grid-column:2;grid-row:1/3;border-top:0;justify-content:center;}
 .infrastructure-section .component-table tbody .component-storage {grid-column:3;grid-row:1/3;border-top:0;justify-content:center;}
-@media(max-width:1100px) {
+@container workspace (max-width:768px) {
   .infrastructure-section .component-table tbody tr {grid-template-columns:repeat(2,minmax(0,1fr));}
   .infrastructure-section .component-table tbody .component-name {grid-column:1/-1;grid-row:1;}
   .infrastructure-section .component-table tbody .component-status {grid-column:1/-1;grid-row:2;}
@@ -281,23 +281,32 @@ select:focus-visible {outline:2px solid var(--dashboard-active);outline-offset:3
 .component-table tbody .application-component .component-status {grid-column:1;grid-row:2;margin-bottom:0;}
 .component-table tbody .component-app-restart {grid-column:2;grid-row:2;justify-content:flex-end;}
 .component-app-restart .dashboard-action {height:32px;font-size:12px;}
-.workspace-actions {margin-left:auto;}
-.workspace-action-buttons {display:flex;align-items:center;gap:8px;}
-.current-project > .page-heading {flex-wrap:nowrap;}
-.workspace-summary {flex:1;min-width:0;}
-.workspace-actions {flex-shrink:0;}
-@media(max-width:900px) {
-  .workspace-actions {margin-left:auto;align-self:flex-end;}
-}
 
-@media(max-width:650px) {
-  .workspace-heading {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;align-items:center;}
-  .workspace-heading > .workspace-summary {display:contents;}
-  .workspace-heading > .workspace-actions {grid-column:2;grid-row:1;align-self:center;}
-  .workspace-heading .project-title-row {grid-column:1;grid-row:1;min-width:0;}
-  .workspace-heading .project-title-row h3 {overflow-wrap:anywhere;}
-  .workspace-heading .project-path {grid-column:1/-1;}
-  .workspace-action-buttons {flex-direction:column-reverse;align-items:flex-end;gap:6px;}
+/* Keep the actions after the project details, even when the sidebar is resized. */
+.workspace-heading {align-items:flex-start;}
+.workspace-summary {flex:1;min-width:0;}
+.workspace-heading .project-path {display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;}
+.workspace-heading .project-title-row :is(h1,h3) {overflow-wrap:anywhere;}
+.workspace-actions {display:flex;align-items:center;gap:8px;flex-shrink:0;max-width:100%;}
+@container workspace (max-width:660px) {
+  .current-project > .workspace-heading {padding:18px 20px;}
+  .page-heading.workspace-heading {flex-flow:row wrap;align-items:center;gap:8px 14px;}
+  .workspace-summary,.workspace-heading .project-path {display:contents;}
+  .workspace-heading .project-title-row,.workspace-heading dev-project-path {flex-basis:100%;min-width:0;}
+  .workspace-heading dev-started-ago,.workspace-actions {margin-top:4px;}
+  .workspace-actions {position:relative;flex-wrap:wrap;margin-left:auto;}
+  /* Anchor both menus to the group so they stay inside the card. */
+  .workspace-actions > :is(dev-workspace-stop,dev-workspace-restart) {position:static;}
+  .application-overview .component-table-scroll {max-width:100%;}
+}
+@container workspace (max-width:470px) {
+  .infrastructure-section .component-table tbody tr {grid-template-columns:minmax(0,1fr);}
+  .infrastructure-section .component-table tbody .component-storage {grid-column:1;grid-row:4;}
+  .resource-reading {gap:12px;}
+}
+@container workspace (max-width:445px) {
+  .workspace-actions {flex-basis:100%;}
+  .workspace-heading .workspace-actions [role=menu] {left:0;right:auto;max-width:100%;}
 }
 
 .workspace-stopped {margin:24px 0 0;padding:20px 24px;border:1px solid var(--dashboard-border);border-radius:16px;background:var(--dashboard-surface);font-size:13px;line-height:1.6;}
@@ -327,12 +336,10 @@ select:focus-visible {outline:2px solid var(--dashboard-active);outline-offset:3
 .dashboard-nav-link .nav-result-badge.split-result .nav-result-skipped {background:var(--dashboard-action-bg);color:var(--dashboard-muted);}
 
 .resource-version {display:inline-block;max-width:calc(100% - 6px);margin-left:6px;color:var(--dashboard-muted);font-size:11px;line-height:1.3;}
-.workspace-heading .project-path {display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;}
 
 .dashboard-nav-link .nav-result-badge.in-progress {background:var(--dashboard-active-soft);color:var(--dashboard-active);}
 
 /* Persistent desktop navigation and mobile drawer. */
-.dashboard-sidebar {width:var(--sidebar-width,300px);flex-basis:var(--sidebar-width,300px);}
 .dashboard-brand {position:relative;padding-right:30px;gap:10px;}
 .brand-mark {width:64px;height:64px;flex-basis:64px;}
 .brand-title {font-size:18px;}.brand-title span {font-size:16px;}

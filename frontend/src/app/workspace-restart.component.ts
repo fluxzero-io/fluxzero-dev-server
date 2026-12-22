@@ -7,7 +7,7 @@ import {ChangeDetectorRef, Component, computed, effect, ElementRef, HostListener
       (click)="restart.emit(selected().key)">
       @if(restarting()) {<span class="spinner-border spinner-border-sm" role="status" aria-label="Restarting"></span>}
       @else {<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>}
-      <span><span class="restart-verb">Restart </span>{{selected().label.toLowerCase()}}</span>
+      <span>Restart {{selected().label.toLowerCase()}}</span>
     </button>
     <button #trigger class="restart-choice split-action-choice" type="button" aria-label="Choose restart scope" aria-haspopup="menu"
       aria-controls="restart-scope-menu" [attr.aria-expanded]="open()" [disabled]="busy()" (click)="toggle()">
@@ -34,7 +34,6 @@ import {ChangeDetectorRef, Component, computed, effect, ElementRef, HostListener
   .restart-menu button[aria-checked=true] {background:var(--dashboard-active-soft);}
   .restart-menu strong {font-size:13px;font-weight:600;}
   .restart-menu .reset-warning {font-size:inherit;font-weight:700;}
-  @media(max-width:650px) {.restart-verb {display:none;}}
   .restart-menu small {display:block;font-size:12px;line-height:1.5;color:var(--dashboard-muted);margin-top:4px;}
 `})
 export class WorkspaceRestartComponent {

@@ -113,7 +113,15 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly menuOpen = signal(false);
   readonly monitoringExpanded = signal(this.preference('devboard.monitoringExpanded') !== 'false');
   readonly sidebarCollapsed = signal(this.preference('devboard.sidebarCollapsed') === 'true');
-  readonly sidebarWidth = signal(Math.max(260, Math.min(520, Number(this.preference('devboard.sidebarWidth')) || 300)));
+  private readonly viewportWidth = signal(window.innerWidth);
+  private readonly preferredSidebarWidth = signal(Number(this.preference('devboard.sidebarWidth')) || null);
+  readonly minSidebarWidth = 240;
+  // Leave one usable content column without overwriting a wider desktop preference.
+  readonly maxSidebarWidth = computed(() => Math.max(this.minSidebarWidth, Math.min(520, this.viewportWidth() - 360)));
+  readonly sidebarWidth = computed(() => {
+    const automatic = Math.min(300, Math.round(this.viewportWidth() * 0.3));
+    return this.clampSidebarWidth(this.preferredSidebarWidth() ?? automatic);
+  });
   readonly mobileNavigation = signal(matchMedia('(max-width: 650px)').matches);
   readonly resizingSidebar = signal(false);
   readonly navigationHidden = computed(() => this.previewExpanded() || (this.mobileNavigation() || this.sidebarCollapsed()) && !this.menuOpen());
@@ -138,8 +146,16 @@ export class AppComponent implements OnInit, OnDestroy {
   closeNavigation() {this.menuOpen.set(false);this.focusNavigationTrigger();}
   private focusNavigationTrigger() {setTimeout(()=>this.elementRef.nativeElement.querySelector<HTMLElement>('.navigation-launcher')?.focus());}
   @HostListener('window:resize') viewportChanged() {
+    this.viewportWidth.set(window.innerWidth);
     const mobile=matchMedia('(max-width: 650px)').matches;
     if(mobile!==this.mobileNavigation()) {this.mobileNavigation.set(mobile);this.menuOpen.set(false);this.stopSidebarResize();}
+  }
+  private clampSidebarWidth(width: number) {
+    return Math.max(this.minSidebarWidth, Math.min(this.maxSidebarWidth(), Math.round(width)));
+  }
+  resetSidebarWidth() {
+    this.preferredSidebarWidth.set(null);
+    try { localStorage.removeItem('devboard.sidebarWidth'); } catch { /* Preferences are optional. */ }
   }
   startSidebarResize(event:PointerEvent) {
     if(event.button!==0 || this.mobileNavigation()) return;
@@ -149,21 +165,36 @@ export class AppComponent implements OnInit, OnDestroy {
   @HostListener('window:pointermove',['$event']) resizeSidebar(event:PointerEvent) {
     if(!this.resizingSidebar() || event.pointerId!==this.resizePointer) return;
     if(event.clientX<176) {this.stopSidebarResize();this.togglePinnedNavigation();return;}
-    this.sidebarWidth.set(Math.max(260,Math.min(520,event.clientX)));
+    this.preferredSidebarWidth.set(this.clampSidebarWidth(event.clientX));
   }
   @HostListener('window:pointerup') @HostListener('window:pointercancel') stopSidebarResize() {
-    if(this.resizingSidebar()) this.savePreference('devboard.sidebarWidth',String(this.sidebarWidth()));
+    const preferred = this.preferredSidebarWidth();
+    if (this.resizingSidebar() && preferred !== null) this.savePreference('devboard.sidebarWidth', String(preferred));
     this.resizingSidebar.set(false);this.resizePointer=undefined;
   }
-  resizeNavigationWithKeyboard(event:KeyboardEvent) {
-    let width=this.sidebarWidth();
-    if(event.key==='ArrowLeft') {if(width<=260) {event.preventDefault();this.togglePinnedNavigation();return;}width-=20;}
-    else if(event.key==='ArrowRight') width+=20;
-    else if(event.key==='Home') width=260;
-    else if(event.key==='End') width=520;
-    else return;
-    event.preventDefault();this.sidebarWidth.set(Math.max(260,Math.min(520,width)));
-    this.savePreference('devboard.sidebarWidth',String(this.sidebarWidth()));
+  resizeNavigationWithKeyboard(event: KeyboardEvent) {
+    let width = this.sidebarWidth();
+    switch (event.key) {
+      case 'ArrowLeft':
+        if (width <= this.minSidebarWidth) {
+          event.preventDefault();
+          this.togglePinnedNavigation();
+          return;
+        }
+        width -= 20;
+        break;
+      case 'ArrowRight': width += 20; break;
+      case 'Home': width = this.minSidebarWidth; break;
+      case 'End': width = this.maxSidebarWidth(); break;
+      case 'Enter':
+        event.preventDefault();
+        this.resetSidebarWidth();
+        return;
+      default: return;
+    }
+    event.preventDefault();
+    this.preferredSidebarWidth.set(this.clampSidebarWidth(width));
+    this.savePreference('devboard.sidebarWidth', String(this.sidebarWidth()));
   }
   @HostListener('document:keydown',['$event']) navigationKeyboard(event:KeyboardEvent) {
     if(!this.menuOpen()) return;
