@@ -7,6 +7,7 @@ import {monitoringPath, environmentConsoleUrl, Status, Environment} from './mode
 import {ConsoleConnection, ConsoleState} from './console-connection';
 import {By} from '@angular/platform-browser';
 import {EnvironmentComponent} from './environment.component';
+import {page} from 'vitest/browser';
 
 describe('Dev console navigation', () => {
   let fixture: ComponentFixture<AppComponent>;
@@ -352,6 +353,37 @@ describe('Dev console navigation', () => {
     restored.componentInstance.readRoute();
     expect(restored.componentInstance.monitoringExpanded()).toBe(false);
     restored.destroy();
+  });
+  it('keeps a usable column without losing the saved sidebar width and can return to automatic sizing', async () => {
+    const root: HTMLElement = fixture.nativeElement;
+    const edge = root.querySelector<HTMLButtonElement>('.sidebar-resizer')!;
+    const initialWidth = window.innerWidth;
+    const resize = async (width: number, sidebar: number) => {
+      await page.viewport(width, window.innerHeight);
+      await vi.waitFor(() => expect(edge.getAttribute('aria-valuenow')).toBe(String(sidebar)));
+      expect(root.querySelector('aside')!.getBoundingClientRect().width).toBe(sidebar);
+    };
+    const press = (key: string) => {
+      edge.dispatchEvent(new KeyboardEvent('keydown', {key}));
+      fixture.detectChanges();
+    };
+    try {
+      press('End');
+      await resize(757, 397);
+      expect(edge.getAttribute('aria-valuemax')).toBe('397');
+      expect(localStorage.getItem('devboard.sidebarWidth')).toBe('520');
+      await resize(1024, 520);
+      press('Enter');
+      expect(localStorage.getItem('devboard.sidebarWidth')).toBeNull();
+      await resize(757, 240);
+      press('ArrowRight');
+      expect(edge.getAttribute('aria-valuenow')).toBe('260');
+      edge.dispatchEvent(new MouseEvent('dblclick'));
+      await resize(900, 270);
+      await resize(1024, 300);
+    } finally {
+      await page.viewport(initialWidth, window.innerHeight);
+    }
   });
   it('opens a temporary drawer without changing the saved pinned state and closes on Escape', () => {
     const app=fixture.componentInstance;
@@ -1046,6 +1078,52 @@ describe('Dev console navigation', () => {
     expect(cells[3].getBoundingClientRect().width).toBe(expandedWidth);
     expect(expandedWidth).toBeLessThanOrEqual(root.clientWidth);
     expect(root.querySelector('.infrastructure-section .component-storage')!.textContent).toContain('512.0 MiB / 1.0 TiB');
+  });
+  it('aligns the workspace actions with the title on wide cards and places them below the path on narrow cards', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    const project = root.querySelector<HTMLElement>('.current-project')!;
+    const bounds = (selector: string) => project.querySelector(selector)!.getBoundingClientRect();
+    fixture.componentInstance.status.update(s => ({...s!, startedAt: Date.now() - 12 * 3_600_000}));
+    fixture.detectChanges();
+    for (const width of [920, 661, 660, 478, 390, 260]) {
+      project.style.width = width + 'px';
+      const title = bounds('.current-project-title'), path = bounds('dev-project-path');
+      const restart = bounds('.restart-action'), stop = bounds('.stop-action');
+      const time = bounds('dev-started-ago time');
+      expect(title.top).toBeLessThan(path.top);
+      expect(project.scrollWidth).toBeLessThanOrEqual(project.clientWidth + 1);
+      if (width > 660) {
+        expect(restart.top).toBeCloseTo(title.top, 0);
+        expect(restart.left).toBeGreaterThan(path.right);
+      } else {
+        expect(restart.top).toBeGreaterThan(path.bottom);
+        expect(time.bottom < restart.top || time.right < restart.left).toBe(true);
+        if (width < 660) expect(bounds('.application-overview .component-table-scroll').width).toBe(width);
+      }
+      if (width === 260) {
+        expect(stop.top).toBeGreaterThan(restart.bottom);
+      } else {
+        expect(stop.top).toBe(restart.top);
+      }
+    }
+  });
+  it('keeps both scope menus inside the card when actions move below the project path', () => {
+    const project = fixture.nativeElement.querySelector('.current-project') as HTMLElement;
+    const triggers = project.querySelectorAll<HTMLButtonElement>('.split-action-choice');
+    expect(triggers).toHaveLength(2);
+    for (const width of [280, 390, 478]) {
+      project.style.width = width + 'px';
+      const card = project.getBoundingClientRect();
+      for (const trigger of triggers) {
+        trigger.click();
+        fixture.detectChanges();
+        const menu = project.querySelector('[role=menu]')!.getBoundingClientRect();
+        expect(menu.left).toBeGreaterThanOrEqual(card.left);
+        expect(menu.right).toBeLessThanOrEqual(card.right);
+        trigger.click();
+        fixture.detectChanges();
+      }
+    }
   });
   it('fits long project names and paths without horizontal scroll in the compact layout', () => {
     expect(window.innerWidth).toBeLessThanOrEqual(1200);
