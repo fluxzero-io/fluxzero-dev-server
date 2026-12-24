@@ -554,7 +554,8 @@ commands:
 
 User ids, including `$system`, require Fluxzero SDK 1.236.0 or newer with defaults version `2026.08.04` or newer, or
 `fluxzero.auth.useUserIdMetadata=true`. Configure a complete `systemUser` and complete command `user` objects when an
-older application must deserialize user metadata directly.
+older application must deserialize user metadata directly. Include the same type information the application's
+user provider writes to metadata, for example `'@class': com.example.AppUser` in YAML when it records the concrete type.
 
 File entries may use `*`, `?`, and recursive `**` glob patterns. Matches are inserted alphabetically by normalized
 project-relative path at the pattern's position in the command list. A pattern without matches is reported as a

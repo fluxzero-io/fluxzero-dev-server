@@ -69,6 +69,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Execution(ExecutionMode.SAME_THREAD)
 @Timeout(value = 8, unit = TimeUnit.MINUTES)
 class DevServerWholeAppE2EIT {
+    // The fixture uses full user metadata, including the concrete type written by the SDK.
+    private static final String COMMAND_DEFAULTS = """
+            version: 1
+            commandDefaults:
+              systemUser:
+                '@class': com.example.app.FixtureOidcUser
+                subject: $system
+                roles: [system]
+            """;
     private static final String MAIN_CLASS = "com.example.app.App";
     private static final String APP_NAME = "plain-e2e-app";
     private static final String COMPATIBILITY_SDK_VERSION =
@@ -149,6 +158,7 @@ class DevServerWholeAppE2EIT {
                   "name": "Cold start"
                 }
                 """, UTF_8);
+        writeLegacyCommandDefaults(project);
         delayHandlerRegistration(project, Duration.ofSeconds(7));
 
         try (DevServer ignored = new DevServer(config(project)).start();
@@ -609,12 +619,7 @@ class DevServerWholeAppE2EIT {
                 """, UTF_8);
         Path configFile = project.resolve(DevProjectConfig.FILE);
         Files.createDirectories(configFile.getParent());
-        Files.writeString(configFile, """
-                version: 1
-                commandDefaults:
-                  systemUser:
-                    subject: $system
-                    roles: [system]
+        Files.writeString(configFile, COMMAND_DEFAULTS + """
                 commands:
                   - src/test/resources/user/create-greeting.json
                 """, UTF_8);
@@ -1196,12 +1201,7 @@ class DevServerWholeAppE2EIT {
     private static void writeYamlCommand(Path projectDirectory, String type, String name) throws IOException {
         Path config = projectDirectory.resolve(DevProjectConfig.FILE);
         Files.createDirectories(config.getParent());
-        Files.writeString(config, """
-                version: 1
-                commandDefaults:
-                  systemUser:
-                    subject: $system
-                    roles: [system]
+        Files.writeString(config, COMMAND_DEFAULTS + """
                 commands:
                   live-greeting:
                     type: %s
@@ -1216,13 +1216,7 @@ class DevServerWholeAppE2EIT {
             return;
         }
         Files.createDirectories(config.getParent());
-        Files.writeString(config, """
-                version: 1
-                commandDefaults:
-                  systemUser:
-                    subject: $system
-                    roles: [system]
-                """, UTF_8);
+        Files.writeString(config, COMMAND_DEFAULTS, UTF_8);
     }
 
     private static void writeVersion(Path projectDirectory, String version, boolean failOnStart) throws IOException {
