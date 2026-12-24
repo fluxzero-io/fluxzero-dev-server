@@ -56,6 +56,7 @@ final class DevMcpServer implements AutoCloseable {
 
     private final Server server;
     private final McpSyncServer mcpServer;
+    private final McpSessionSweeper sessionSweeper;
     private final AutoCloseable diagnosticsRegistration;
     private final Path tokenFile;
     private final String token;
@@ -72,17 +73,17 @@ final class DevMcpServer implements AutoCloseable {
         McpSyncServer mcpServer = null;
         Server server = null;
         HttpLifecycle httpLifecycle = new HttpLifecycle(unexpectedFailure);
+        McpSessionSweeper sessionSweeper = new McpSessionSweeper();
         try {
             String token = createToken(tokenFile);
             ObjectMapper objectMapper = new ObjectMapper();
             JacksonMcpJsonMapper jsonMapper = new JacksonMcpJsonMapper(objectMapper);
-            HttpServletStreamableServerTransportProvider transport =
+            var transport = sessionSweeper.build(
                     HttpServletStreamableServerTransportProvider.builder()
                             .jsonMapper(jsonMapper)
                             .mcpEndpoint(ENDPOINT)
                             .keepAliveInterval(Duration.ofSeconds(15))
-                            .securityValidator(headers -> validate(headers, token))
-                            .build();
+                            .securityValidator(headers -> validate(headers, token)));
 
             mcpServer = McpServer.sync(transport)
                     .serverInfo("fluxzero-dev", DevServerVersion.current())
@@ -117,10 +118,13 @@ final class DevMcpServer implements AutoCloseable {
                     .notifyResourcesUpdated(new McpSchema.ResourcesUpdatedNotification(DIAGNOSTICS_RESOURCE))
                     .onErrorComplete()
                     .subscribe());
-            return new DevMcpServer(server, mcpServer, registration, tokenFile, token, httpLifecycle);
-        } catch (Exception e) {
-            httpLifecycle.beginManagedShutdown();
-            stopAfterFailedStart(server, mcpServer, tokenFile);
+            return new DevMcpServer(server, mcpServer, sessionSweeper, registration, tokenFile, token, httpLifecycle);
+        } catch (Exception | Error e) {
+            try (sessionSweeper) {
+                httpLifecycle.beginManagedShutdown();
+                stopAfterFailedStart(server, mcpServer, tokenFile);
+            }
+            if (e instanceof Error error) throw error;
             throw new IllegalStateException("Failed to start embedded MCP server", e);
         }
     }
@@ -143,10 +147,11 @@ final class DevMcpServer implements AutoCloseable {
         }
     }
 
-    private DevMcpServer(Server server, McpSyncServer mcpServer, AutoCloseable diagnosticsRegistration,
-                         Path tokenFile, String token, HttpLifecycle httpLifecycle) {
+    private DevMcpServer(Server server, McpSyncServer mcpServer, McpSessionSweeper sessionSweeper,
+                         AutoCloseable diagnosticsRegistration, Path tokenFile, String token, HttpLifecycle httpLifecycle) {
         this.server = server;
         this.mcpServer = mcpServer;
+        this.sessionSweeper = sessionSweeper;
         this.diagnosticsRegistration = diagnosticsRegistration;
         this.tokenFile = tokenFile;
         this.token = token;
@@ -225,8 +230,8 @@ final class DevMcpServer implements AutoCloseable {
         } catch (Exception ignored) {
             // The MCP server is already being shut down.
         }
-        mcpServer.close();
-        try {
+        try (sessionSweeper) {
+            mcpServer.close();
             server.stop();
         } catch (Exception e) {
             throw new IllegalStateException("Failed to stop embedded MCP server", e);

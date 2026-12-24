@@ -1,12 +1,7 @@
 version: 1
 defaults:
   ecosystems:
-  - package-ecosystem: maven
-    ignore:
-    - dependency-name: io.modelcontextprotocol.sdk:mcp-bom
-      versions:
-      - 2.1.0
-      - 2.2.0
+  - maven
   - package-ecosystem: maven
     directories:
     - /src/test/resources/e2e-fixtures/plain-app
