@@ -82,7 +82,7 @@ class DevMonitoringDefaultsTest {
     }
 
     @Test
-    void absentDefaultsEnableBundledMonitoringAndExplicitDisableOptsOut() throws Exception {
+    void absentDefaultsEnablePinnedMonitoringAndExplicitDisableOptsOut() throws Exception {
         var config = DevMonitoringDefaults.resolve(project(""), directory.resolve("missing.yaml"));
         assertTrue(config.enabled());
         assertNull(config.auditlogJar());
@@ -114,7 +114,7 @@ class DevMonitoringDefaultsTest {
     }
 
     @Test
-    void projectCanCustomizeBundledMonitoringWithoutArtifactPaths() throws Exception {
+    void projectCanCustomizePinnedMonitoringWithoutArtifactPaths() throws Exception {
         var config = DevMonitoringDefaults.resolve(project("monitoring: {storage: testserver}\n"),
                 directory.resolve("missing.yaml"));
         assertTrue(config.enabled());

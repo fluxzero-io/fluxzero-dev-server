@@ -34,7 +34,7 @@ public record DevMonitoringConfig(String auditlogJar, String uiDirectory, String
         auditlogJar = auditlogJar == null || auditlogJar.isBlank() ? null : auditlogJar;
         uiDirectory = uiDirectory == null || uiDirectory.isBlank() ? null : uiDirectory;
         if (enabled && (auditlogJar == null) != (uiDirectory == null)) {
-            throw new IllegalArgumentException("monitoring requires both auditlogJar and uiDirectory when overriding bundled artifacts");
+            throw new IllegalArgumentException("monitoring requires both auditlogJar and uiDirectory when overriding monitoring artifacts");
         }
         storage = storage == null ? "victorialogs" : storage;
         if (!Set.of("victorialogs", "testserver").contains(storage)) {
@@ -57,9 +57,9 @@ public record DevMonitoringConfig(String auditlogJar, String uiDirectory, String
         return new DevMonitoringConfig(null, null, null, null, null, null, null, null, null, true);
     }
 
-    DevMonitoringConfig withBundledArtifacts() {
+    DevMonitoringConfig withResolvedArtifacts() {
         if (!enabled || auditlogJar != null) return this;
-        var artifacts = BundledMonitoringArtifacts.resolve();
+        var artifacts = MonitoringArtifacts.resolve();
         return new DevMonitoringConfig(artifacts.jar().toString(), artifacts.ui().toString(), storage,
                 victoriaLogsBinary, maxRecords, maxBytes, retention, javaExecutable, maxDiskBytes, true);
     }

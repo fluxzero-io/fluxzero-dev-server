@@ -20,6 +20,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -34,26 +36,46 @@ import java.util.Map;
 import java.util.zip.ZipInputStream;
 
 /** Extracts the release's pinned Auditlog backend and UI; no user checkout or runtime build is needed. */
-final class BundledMonitoringArtifacts {
+final class MonitoringArtifacts {
     static final String CACHE_PROPERTY = "fluxzero.dev.monitoring.cache";
-    private static final String RESOURCE = "/dev-monitoring/auditlog.zip";
+    static final String REPOSITORY_PROPERTY = "fluxzero.dev.monitoring.repository";
+    private static final String REPOSITORY = "https://packages.fluxzero.io/maven";
     private static final long MAX_BYTES = 256L * 1024 * 1024;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     record Artifacts(Path jar, Path ui) {}
-    record Manifest(String sourceCommit, String sha256, Map<String, String> files) {}
+    record Manifest(String version, String sha256, Map<String, String> files) {}
 
-    private BundledMonitoringArtifacts() {}
+    private MonitoringArtifacts() {}
 
     static Artifacts resolve() {
         Path cache = Path.of(System.getProperty(CACHE_PROPERTY,
                 Path.of(System.getProperty("user.home"), ".fluxzero", "cache", "dev-monitoring").toString()));
         try (InputStream manifest = resource("/dev-monitoring/manifest.json")) {
-            return extract(cache, MAPPER.readValue(manifest, Manifest.class), () -> resource(RESOURCE));
+            var pin = MAPPER.readValue(manifest, Manifest.class);
+            return extract(cache, pin, () -> download(pin.version()));
         } catch (Exception e) {
-            throw new DevServerStartupException("Cannot prepare bundled Auditlog: " + e.getMessage()
-                    + ". Install a complete Dev Server distribution or set monitoring.enabled: false to opt out.", e);
+            throw new DevServerStartupException("Cannot prepare pinned Auditlog: " + e.getMessage()
+                    + ". Check the package repository or set monitoring.enabled: false to opt out.", e);
         }
+    }
+
+    private static InputStream download(String version) throws IOException {
+        var repository = System.getProperty(REPOSITORY_PROPERTY, REPOSITORY).replaceFirst("/+$", "");
+        var uri = URI.create(repository + "/io/fluxzero/fluxzero-dev-monitoring/" + version
+                + "/fluxzero-dev-monitoring-" + version + ".jar");
+        if (!(uri.toURL().openConnection() instanceof HttpURLConnection connection)) {
+            throw new IOException("Expected an HTTP(S) Maven repository for monitoring");
+        }
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(60_000);
+        int status = connection.getResponseCode();
+        if (status != HttpURLConnection.HTTP_OK) {
+            connection.disconnect();
+            throw new IOException("Monitoring " + version + " download failed (HTTP " + status + ")");
+        }
+        return connection.getInputStream();
     }
 
     // The JVM monitor complements the file lock: FileChannel otherwise rejects overlapping locks in one JVM.
@@ -87,14 +109,14 @@ final class BundledMonitoringArtifacts {
     }
 
     private static InputStream resource(String name) throws IOException {
-        InputStream input = BundledMonitoringArtifacts.class.getResourceAsStream(name);
+        InputStream input = MonitoringArtifacts.class.getResourceAsStream(name);
         if (input == null) throw new IOException("Missing distribution resource " + name);
         return input;
     }
 
     private static void validate(Manifest manifest) throws IOException {
         if (manifest == null || manifest.sha256() == null || !manifest.sha256().matches("[a-f0-9]{64}")
-                || manifest.sourceCommit() == null || !manifest.sourceCommit().matches("[a-f0-9]{40}")
+                || manifest.version() == null || !manifest.version().matches("[0-9]+[.][0-9]+[.][0-9]+")
                 || manifest.files() == null || manifest.files().size() > 10000
                 || !manifest.files().containsKey("auditlog.jar") || !manifest.files().containsKey("ui/index.html")) {
             throw new IOException("Invalid Auditlog bundle manifest");

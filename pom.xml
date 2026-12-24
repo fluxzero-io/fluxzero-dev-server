@@ -53,7 +53,7 @@
         <maven.resolver.version>2.0.27</maven.resolver.version>
         <skipPublishing>false</skipPublishing>
         <skipFrontend>false</skipFrontend>
-        <auditlog.source>git@github.com:fluxzero-io/fluxzero-auditlog.git</auditlog.source>
+        <monitoring.version>1.0.0</monitoring.version>
     </properties>
 
     <repositories>
@@ -66,6 +66,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Run in a separate JVM. Only the integrity manifest belongs in this distribution. -->
+            <dependency>
+                <groupId>io.fluxzero</groupId>
+                <artifactId>fluxzero-dev-monitoring</artifactId>
+                <version>${monitoring.version}</version>
+            </dependency>
             <dependency>
                 <groupId>io.fluxzero</groupId>
                 <artifactId>fluxzero-bom</artifactId>
@@ -216,6 +222,7 @@
             <resource>
                 <directory>${project.build.directory}/generated-resources/dev-monitoring</directory>
                 <targetPath>dev-monitoring</targetPath>
+                <includes><include>manifest.json</include></includes>
                 <filtering>false</filtering>
             </resource>
             <resource>
@@ -233,6 +240,26 @@
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>resolve-monitoring</id>
+                        <phase>initialize</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>io.fluxzero</groupId>
+                                    <artifactId>fluxzero-dev-monitoring</artifactId>
+                                    <outputDirectory>${project.build.directory}/monitoring</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>com.github.eirslett</groupId>
                 <artifactId>frontend-maven-plugin</artifactId>
@@ -265,9 +292,8 @@
                             <skip>false</skip>
                             <arguments>run package:monitoring</arguments>
                             <environmentVariables>
-                                <AUDITLOG_SOURCE>${auditlog.source}</AUDITLOG_SOURCE>
+                                <MONITORING_VERSION>${monitoring.version}</MONITORING_VERSION>
                                 <AUDITLOG_OUTPUT>${project.build.directory}/generated-resources/dev-monitoring</AUDITLOG_OUTPUT>
-                                <AUDITLOG_TOOLS>${project.build.directory}/frontend-tools</AUDITLOG_TOOLS>
                                 <JAVA_HOME>${java.home}</JAVA_HOME>
                             </environmentVariables>
                         </configuration>

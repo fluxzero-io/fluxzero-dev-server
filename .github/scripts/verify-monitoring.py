@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Start the packaged monitoring backend/UI and exercise ingestion through its gateway."""
+"""Start the pinned monitoring backend/UI and exercise ingestion through its gateway."""
 import datetime
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -27,8 +28,9 @@ with tempfile.TemporaryDirectory(prefix="monitoring-consumer-") as directory:
     (root / ".fluxzero").mkdir()
     (root / ".fluxzero/dev.yaml").write_text("version: 1\nnamespace: monitoring-smoke\nidp: external\nmonitoring:\n  storage: testserver\n")
     with (root / "server.log").open("w+") as log:
-        process = subprocess.Popen(["java", "-jar", str(jar), "--project-dir", str(root),
-                                    "--no-compile-on-start", "--no-tests", "--no-watch", "--idp", "external"],
+        process = subprocess.Popen(["java", f"-Dfluxzero.dev.monitoring.cache={root / 'cache'}",
+                                    "-jar", str(jar), "--project-dir", str(root), "--no-compile-on-start",
+                                    "--no-tests", "--no-watch", "--idp", "external"],
                                    stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 180
@@ -61,6 +63,16 @@ with tempfile.TemporaryDirectory(prefix="monitoring-consumer-") as directory:
             html = request("/_fluxzero/dev/monitoring/messages")
             assert "window.fluxzeroHost" in html, "Missing Dev Server host contract"
             assert "/_fluxzero/dev/api/monitoring" in html, "Missing monitoring API route"
+            assets = "/_fluxzero/dev/monitoring/"
+            assert f'<base href="{assets}">' in html, "Incorrect monitoring asset base"
+            entry = re.search(r'<script[^>]+src="(?:[.]/)?(main[\w.-]*[.]js)"', html)
+            assert entry, "Missing monitoring entry point"
+            link = re.search(r'//# sourceMappingURL=([\w.-]+[.]map)', request(assets + entry[1]))
+            assert link, "Monitoring entry point has no source map"
+            source_map = json.loads(request(assets + link[1]))
+            assert any(name.endswith(".ts") and "src/app/" in name and content
+                       for name, content in zip(source_map["sources"], source_map["sourcesContent"])), \
+                "Monitoring source map does not contain application TypeScript"
             api = "/_fluxzero/dev/api/monitoring"
             status = json.loads(request(api + "/logs/local/status"))
             assert status["storage"]["maxRecords"] == 5000, status
@@ -80,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix="monitoring-consumer-") as directory:
                 time.sleep(0.25)
             else:
                 raise AssertionError(f"Ingested application output is not searchable: {result}")
-            print(f"Bundled monitoring on SDK {sdk}: host UI, local status, log ingestion and search passed")
+            print(f"Pinned monitoring on SDK {sdk}: host UI, TypeScript source map, local status, log ingestion and search passed")
         except BaseException:
             log.flush()
             log.seek(0)
