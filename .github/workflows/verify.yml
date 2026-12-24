@@ -2,13 +2,6 @@ name: Verify
 
 on:
   workflow_call:
-    secrets:
-      AUDITLOG_APP_CLIENT_ID:
-        description: Organization-owned Auditlog build app client ID
-        required: true
-      AUDITLOG_APP_PRIVATE_KEY:
-        description: Auditlog build app private key
-        required: true
 
 env:
   BUILD_ENVIRONMENT: github
@@ -32,10 +25,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/monitoring-source
-        with:
-          client-id: ${{ secrets.AUDITLOG_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AUDITLOG_APP_PRIVATE_KEY }}
       - name: Install Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -64,10 +53,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/monitoring-source
-        with:
-          client-id: ${{ secrets.AUDITLOG_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AUDITLOG_APP_PRIVATE_KEY }}
       - name: Install Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -94,10 +79,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/monitoring-source
-        with:
-          client-id: ${{ secrets.AUDITLOG_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AUDITLOG_APP_PRIVATE_KEY }}
       - name: Install Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -118,10 +99,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/monitoring-source
-        with:
-          client-id: ${{ secrets.AUDITLOG_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AUDITLOG_APP_PRIVATE_KEY }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

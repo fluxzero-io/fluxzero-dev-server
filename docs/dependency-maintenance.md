@@ -1,30 +1,13 @@
 # Dependency maintenance
 
-Dependabot maintains the root Maven dependency graph, GitHub Actions, the Devboard
-frontend and both frontend framework fixtures. Each npm fixture has its own
-manifest and lockfile. Fluxzero Maven releases come from the explicitly declared
-`packages.fluxzero.io/maven` registry.
+Captain Patch tracks the root Maven dependencies, GitHub Actions, Devboard frontend and
+framework fixtures configured in `.mrpatch.yml`. Each npm fixture has its own manifest and
+lockfile. Fluxzero Maven releases come from `packages.fluxzero.io/maven`.
 
-Every main-targeting PR, including every Dependabot update, runs the complete
-platform matrix, Devboard tests, application and frontend E2E, and the standalone
-Maven consumer qualification. The strict `Dev Server required checks` rule gates
-the combined result. The merge workflow executes no PR code and enables native
-rebase auto-merge only for minor/patch updates, using the dedicated merge App.
-Majors remain for assessment. Keep the source reader separate from that App.
-
-The existing Auditlog Contents-read App supplies private source input to both
-ordinary CI and Dependabot CI. Its client ID and private key belong in their
-respective secret stores as `AUDITLOG_APP_CLIENT_ID` and
-`AUDITLOG_APP_PRIVATE_KEY`. Each job narrows its installation token to Auditlog
-Contents read, disables persisted checkout credentials and revokes the token
-afterwards. Fork PRs cannot use these secrets; qualify their complete distribution
-on a trusted maintainer branch.
-
-Auditlog's exact bundled source revision is maintained through its existing
-release-bot PR and explicit dependency maintenance. Select a successfully
-published source revision and run the packaged monitoring consumer before
-replacing it. Qualifying that input for the local Dev Server is independent of
-activating Auditlog's production frontend or Marketplace application.
+The managed `io.fluxzero:fluxzero-dev-monitoring` version selects a complete, released
+backend and UI. Updating that property regenerates the integrity manifest during the build.
+Qualify monitoring updates with the platform matrix and standalone Maven consumer check
+before merging. The consumer resolves the exact published bundle and tests log ingestion.
 
 The plain-app and test-events Maven fixtures have their own update directories;
 the plain-app SDK version is supplied by the owning E2E test and is excluded from

@@ -15,7 +15,6 @@ jobs:
   verify:
     name: Verify pull request
     uses: ./.github/workflows/verify.yml
-    secrets: inherit
 
   gate:
     name: Dev Server required checks

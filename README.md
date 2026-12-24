@@ -765,8 +765,9 @@ default is the folder name; **Use folder name** restores it. These local display
 and survive server restarts. They do not rename project directories or applications. Inactive servers can be
 removed using the trash button in the dialog shown when selecting them, without deleting project files.
 
-Auditlog is enabled by default for local backend environments. Its backend and UI are bundled with the Dev Server;
-no separate checkout or user configuration is required. A project's `monitoring: {enabled: false}` opts out.
+Auditlog is enabled by default for local backend environments. The Dev Server downloads the pinned backend
+and UI on first use and verifies the local cache on subsequent starts. No separate checkout or user
+configuration is required. A project's `monitoring: {enabled: false}` opts out.
 Optional `~/.fluxzero/dev/monitoring.yaml` settings customize machine defaults; project settings override them.
 See [local monitoring](docs/local-monitoring.md) for Auditlog setup, native VictoriaLogs, the testserver adapter
 and resource limits.

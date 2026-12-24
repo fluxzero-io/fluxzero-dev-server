@@ -50,7 +50,7 @@ public final class DevProjectConfigMain {
             #   env:
             #     FLUXZERO_LOG_RETENTION: P2D
 
-            # Auditlog is bundled and enabled by default for local backend environments.
+            # Auditlog is downloaded on first use and enabled by default for local backend environments.
             # Set monitoring: {enabled: false} to disable it in this project/profile.
             # Optional machine defaults: ~/.fluxzero/dev/monitoring.yaml (see docs/local-monitoring.md).
             # monitoring:

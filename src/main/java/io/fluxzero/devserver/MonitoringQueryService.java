@@ -33,7 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-/** Adapts the bundled Auditlog API without exposing routes, type names or storage query access to callers. */
+/** Adapts the pinned Auditlog API without exposing routes, type names or storage query access to callers. */
 final class MonitoringQueryService {
     static final List<String> MESSAGE_TYPES = List.of("COMMAND", "EVENT", "QUERY", "RESULT", "ERROR", "WEBREQUEST",
             "WEBRESPONSE", "SCHEDULE", "NOTIFICATION", "CUSTOM", "METRICS");

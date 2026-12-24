@@ -90,9 +90,13 @@ that field retain their previous behavior.
 ## Monitoring defaults
 
 Auditlog starts automatically with every local backend environment, before application traffic.
-The distribution contains the pinned Auditlog backend and UI. First use extracts and verifies them
-in `~/.fluxzero/cache/dev-monitoring/`; subsequent starts reuse the verified cache. No Auditlog
-checkout, Node installation, artifact paths, or user configuration is required at runtime.
+The first start downloads the pinned Auditlog backend and UI from Fluxzero Packages.
+The Dev Server verifies the archive SHA-256, extracts it to `~/.fluxzero/cache/dev-monitoring/`
+and verifies each file before use. A valid cache works offline for this bundle and is shared
+across projects and Dev Server versions. Each environment still has its own processes and data.
+An absent or damaged bundle requires connectivity. Set `-Dfluxzero.dev.monitoring.repository=<base-url>`
+to use an HTTP(S) Maven mirror serving identical files. No Auditlog checkout or Node installation
+is required at runtime.
 Frontend-only environments do not start local monitoring.
 
 To opt out, put this in `.fluxzero/dev.yaml` or the selected profile, then restart the environment:
@@ -123,28 +127,10 @@ Each environment owns separate monitoring processes and storage.
 
 ## Building a distribution
 
-The Maven build packages the Auditlog revision pinned in `monitoring/auditlog-source.json`.
-Maintainers need read access to that repository, Java 25 and Git. Maven installs the pinned
-Node runtime, builds the backend and UI from the pinned commit, and embeds a checksummed ZIP.
-Only compiled runtime artifacts are included; source checkout and credentials are not packaged.
-The generated build input is cached under ignored `.private/monitoring/` and is reused across
-`clean` builds. Changing the source pin or packaging script invalidates this cache.
-
-A local checkout can supply the pinned Git objects without modifying that checkout:
-
-```sh
-./mvnw -B package -Dauditlog.source=/path/to/fluxzero-auditlog
-```
-
-CI uses `.github/actions/monitoring-source` with an organization-owned GitHub App installed only on
-`fluxzero-io/fluxzero-auditlog`, with Contents read-only (and the required Metadata read-only).
-Webhooks and user authorization are not needed. Configure `AUDITLOG_APP_CLIENT_ID` and
-`AUDITLOG_APP_PRIVATE_KEY` as Actions secrets in the dev-server repository, and as Dependabot
-secrets for dependency workflows. Each job mints a short-lived token scoped to that repository
-and Contents read-only; the action revokes it when the job ends. No personal access token is used.
-Checkout credentials are not persisted. Fork PRs without this secret cannot produce the complete
-distribution; run qualification on a trusted maintainer branch. No release or upload is performed
-by a local build. End users of the resulting artifact never need these build credentials.
+Maven resolves `io.fluxzero:fluxzero-dev-monitoring` at the version managed in the root POM.
+The build records the version, archive SHA-256 and individual file hashes in
+`dev-monitoring/manifest.json`. The monitoring JAR stays outside the Dev Server artifacts.
+CI and local builds use the same public Maven repository. No access to Auditlog source is required.
 
 The dev server starts Auditlog before application traffic, waits for its health
 endpoint, forwards application stdout/stderr through a bounded queue, and stops
@@ -226,11 +212,8 @@ model. Do not expose it as a public authenticated dashboard.
 
 ## Verify the packaged monitoring
 
-The Dev Server uses the SDK selected in its root POM; the bundled Auditlog uses
-the SDK selected by its pinned source revision. Qualify their process boundary
-with the packaged monitoring smoke test. Building the pinned Auditlog source
-requires the existing read-only repository integration; no sibling SDK checkout
-is needed. The standalone JAR includes the monitoring backend and UI.
+The Dev Server and Auditlog select SDK versions independently. The smoke test starts
+monitoring with an empty cache to exercise the download, host UI, ingestion and search.
 
 Build with JDK 25 using `./mvnw -B clean install` (or `mvnw.cmd` on Windows).
 Then run the independent monitoring smoke test:
