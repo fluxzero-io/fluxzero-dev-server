@@ -1,7 +1,7 @@
 # Dependency maintenance
 
 Captain Patch tracks the root Maven dependencies, GitHub Actions, Devboard frontend and
-framework fixtures configured in `.mrpatch.yml`. Each npm fixture has its own manifest and
+framework fixtures configured in `.captainpatch.yml`. Each npm fixture has its own manifest and
 lockfile. Fluxzero Maven releases come from `packages.fluxzero.io/maven`.
 
 The managed `io.fluxzero:fluxzero-dev-monitoring` version selects a complete, released
