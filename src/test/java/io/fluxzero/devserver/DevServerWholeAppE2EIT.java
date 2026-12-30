@@ -100,7 +100,7 @@ class DevServerWholeAppE2EIT {
             assertTrue(session.app().pid() != null && ProcessUtils.isAlive(session.app().pid()));
 
             DevDiagnostics diagnostics = objectMapper.readValue(
-                    Path.of(session.observability().diagnostics()).toFile(), DevDiagnostics.class);
+                    AtomicFileUtils.readAllBytes(Path.of(session.observability().diagnostics())), DevDiagnostics.class);
             assertEquals(0, diagnostics.errors(), diagnostics.problems().toString());
         }
     }
@@ -969,7 +969,8 @@ class DevServerWholeAppE2EIT {
             if (!Files.isRegularFile(diagnostics)) {
                 return null;
             }
-            DevDiagnostics status = objectMapper.readValue(diagnostics.toFile(), DevDiagnostics.class);
+            DevDiagnostics status = objectMapper.readValue(AtomicFileUtils.readAllBytes(diagnostics),
+                                                           DevDiagnostics.class);
             DevProblem problem = status.problems().stream()
                     .filter(candidate -> serviceId.equals(candidate.serviceId())
                                          && "application".equals(candidate.serviceType())
@@ -986,7 +987,8 @@ class DevServerWholeAppE2EIT {
             if (!Files.isRegularFile(diagnostics)) {
                 return null;
             }
-            DevDiagnostics status = objectMapper.readValue(diagnostics.toFile(), DevDiagnostics.class);
+            DevDiagnostics status = objectMapper.readValue(AtomicFileUtils.readAllBytes(diagnostics),
+                                                           DevDiagnostics.class);
             boolean present = status.problems().stream().anyMatch(candidate -> serviceId.equals(candidate.serviceId())
                                                                              && "application".equals(
                     candidate.serviceType()) && candidate.severity() == DevLogEvent.Level.ERROR

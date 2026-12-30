@@ -303,7 +303,7 @@ class DevServerCompileLifecycleTest {
 
     private static boolean hasCompileProblem(Path projectDirectory) throws Exception {
         DevDiagnostics status = new ObjectMapper().readValue(
-                diagnosticsFile(projectDirectory).toFile(), DevDiagnostics.class);
+                AtomicFileUtils.readAllBytes(diagnosticsFile(projectDirectory)), DevDiagnostics.class);
         return status.problems().stream().anyMatch(problem -> "compile".equals(problem.source()));
     }
 
