@@ -553,12 +553,12 @@ class DevServerLifecycleTest {
         try (DevServer first = new DevServer(config).start()) {
             Path diagnostics = projectDirectory.resolve(DevSessionStore.DEV_DIRECTORY)
                     .resolve(DevLogStore.DIAGNOSTICS_FILE);
-            String owningSession = objectMapper.readTree(diagnostics.toFile()).path("sessionId").asText();
+            String owningSession = objectMapper.readTree(AtomicFileUtils.readAllBytes(diagnostics)).path("sessionId").asText();
 
             assertThrows(IllegalStateException.class, () -> new DevServer(config).start());
             assertEquals(first.session().sessionId(), owningSession);
             assertEquals(owningSession,
-                         objectMapper.readTree(diagnostics.toFile()).path("sessionId").asText());
+                         objectMapper.readTree(AtomicFileUtils.readAllBytes(diagnostics)).path("sessionId").asText());
         }
     }
 
