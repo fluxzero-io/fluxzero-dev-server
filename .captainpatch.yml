@@ -1,0 +1,12 @@
+maven:
+  ignore:
+  - dependency-name: io.fluxzero:*
+    files:
+      includes:
+      - src/test/resources/e2e-fixtures/plain-app/**
+      - src/test/resources/e2e-fixtures/test-events/**
+npm:
+  ignore:
+  - dependency-name: typescript
+    update-types:
+    - version-update:semver-major
