@@ -31,6 +31,9 @@ import {Handler, sendCommand} from './dom-handlers';
               @if(results.running) {<p>Running tests · {{results.passed}} passed · {{results.failed}} failed@if(results.expectedTotal) { · {{results.expectedTotal}} {{results.live ? 'discovered' : 'expected'}}}</p>}
               @if(results.paused) {<p class="test-pause-status">Automatic tests paused.@if(results.running) { Current test run will finish.}</p>}
             }
+            @for(activation of state.activation || []; track activation.project) {
+              @if(activation.required) {<p>{{activation.project}} · {{activation.detail}}</p>}
+            }
             @if(testError()) {<p role="alert">{{testError()}}</p>}
           </div>
           <dev-test-output test-output [lines]="state.testOutput || []"/>

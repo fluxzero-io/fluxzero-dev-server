@@ -19,6 +19,7 @@ export interface ProgressMilestone {id:string; title:string; description:string;
 export interface ProjectProgress {revision:string|null; data:{version:number; milestones:ProgressMilestone[]}|null; error:string|null;}
 export interface PreviewFrontend {id:string; path:string; state:string;}
 export interface Status {
+  activation?: {project:string; required:boolean; activeBuild:number|null; candidateBuild:number|null; detail:string}[];
   publicApplicationUrl?:string;
   frontends?: PreviewFrontend[];
   update?: {pinned?:string; status?:string; currentVersion?:string; latestVersion?:string; attemptId?:string; phase?:string; error?:string};

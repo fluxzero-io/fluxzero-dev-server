@@ -38,6 +38,43 @@ class TestTelemetryE2EIT {
     @Test void interruptedMavenRunKeepsOnlyReportedCompletions(@TempDir Path directory) throws Exception {
         run(directory,BuildTool.MAVEN,true);
     }
+    @Test
+    void gradleCandidateRunsAreFreshAndRecoverAfterRedTests(@TempDir Path directory) throws Exception {
+        Path source = Path.of("src/test/resources/e2e-fixtures/test-events");
+        try (var paths = Files.walk(source)) {
+            for (Path path : paths.toList()) {
+                Path target = directory.resolve(source.relativize(path));
+                if (Files.isDirectory(path)) Files.createDirectories(target); else Files.copy(path, target);
+            }
+        }
+        Files.delete(directory.resolve("pom.xml"));
+        Files.writeString(directory.resolve("build.gradle"),
+                "\ntasks.register('fluxzeroDevTest') { dependsOn tasks.test }\n", java.nio.file.StandardOpenOption.APPEND);
+        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
+        String executable = System.getProperty("fluxzero.dev.gradleExecutable", windows ? "gradle.bat" : "gradle");
+        Path wrapper = directory.resolve(windows ? "gradlew.bat" : "gradlew");
+        Files.writeString(wrapper, windows ? "@echo off\r\ncall \"" + executable + "\" %*\r\n"
+                : "#!/bin/sh\nexec '" + executable.replace("'", "'\\''") + "' \"$@\"\n");
+        assertTrue(wrapper.toFile().setExecutable(true) || windows);
+        var config = DevServerConfig.fromArgs(new String[]{"--project-dir", directory.toString()});
+        var callbacks = new java.util.concurrent.LinkedBlockingQueue<TestStatus>();
+        try (var pipeline = new TestPipeline(config, new DevSessionStore(directory), ignored -> {}, ignored -> {})) {
+            pipeline.requestCandidate(1, TestInputSnapshot.capture(directory), callbacks::add);
+            var failed = callbacks.poll(120, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(failed); assertEquals("failed", failed.state(), failed.detail());
+            Path test = directory.resolve("src/test/java/example/LiveTest.java");
+            Files.writeString(test, Files.readString(test).replace("Assertions.fail(\"expected probe failure\");", ""));
+            pipeline.requestCandidate(2, TestInputSnapshot.capture(directory), callbacks::add);
+            var passed = callbacks.poll(120, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(passed); assertEquals("passed", passed.state(), passed.detail());
+            assertEquals(new TestCounts(8, 0, 1), passed.counts());
+            pipeline.requestFullRun();
+            var repeated = callbacks.poll(120, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(repeated); assertEquals(new TestCounts(8, 0, 1), repeated.counts());
+            assertFalse(repeated.detail().contains(":test UP-TO-DATE"), repeated.detail());
+        }
+    }
+
     private void run(Path directory,BuildTool tool,boolean interrupt) throws Exception {
         Path source=Path.of("src/test/resources/e2e-fixtures/test-events");
         try(var paths=Files.walk(source)) {

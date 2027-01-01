@@ -82,8 +82,9 @@ while the default `project` label is omitted. Durations come from the test runne
 and clear for selected tests when rerunning. Parameterized groups show the sum when all displayed variants have timings.
 
 The Tests panel follows new output while scrolled to the bottom, and preserves your reading position when
-scrolled up. Its pause control pauses automatic tests; an active test run is allowed to finish. Builds, application reloads
-and UI servers continue normally. Resume tests the changes collected during the pause. Rerun tests remains
+scrolled up. Its pause control pauses automatic tests; an active test run is allowed to finish. Builds
+and UI servers continue normally. With test-gated activation, newly compiled backend candidates wait for Resume
+or a manual Rerun; the previous active application stays available. Resume tests the changes collected during the pause. Rerun tests remains
 available for a manual run while paused; clearing output only clears the displayed log.
 
 ## Project progress
@@ -733,7 +734,7 @@ including before initial readiness. Configure `lifecycle.idleTimeout` with value
 ## Development Principles
 
 - A newly compiled application becomes active before the previous ready instance is stopped.
-- Compile, application replacement, frontend lifecycle, and background tests remain independent pipelines.
+- Compilation and frontend lifecycle continue independently; backend replacement normally waits for candidate tests.
 - Failed compiles, failed application starts, and failed tests do not take the last working application down.
 - Frontend integrations are command- and protocol-based rather than tied to a specific framework.
 - Secret references may be shared in project configuration, but resolved secret values are never persisted or
@@ -837,6 +838,44 @@ is highlighted. Theme preferences are saved in browser local storage for the cur
 Environment restart always opens a confirmation dialog. Cancel or Escape dismisses it without restarting.
 Confirmation cannot be disabled, including by preferences saved in earlier versions. Old Settings links redirect to Projects.
 
+### Tests before application activation
+
+`testsBeforeActivation` defaults to `true`. A compiled backend application becomes a candidate first.
+The dev server runs a fresh full project test command for that candidate and activates it only after the
+command succeeds, at least one test passes, and no failures are reported. Normally skipped/disabled test
+cases remain visible and do not block an otherwise successful run. Cached test-input baselines do not approve
+candidates; Gradle candidate runs bypass up-to-date and test-result caches with `--rerun-tasks`.
+This deliberately costs more than the affected-test selection used when the gate is disabled.
+
+```yaml
+version: 1
+testsBeforeActivation: true
+```
+
+The setting also works inside each profile. With named `projects`, each project can override the profile's
+value with its own `testsBeforeActivation`; applications in a Maven reactor share their project's gate.
+Set it to `false` to explicitly retain immediate activation and independent affected-test runs.
+Configuration is selected when the workspace starts; changing this policy requires restarting the workspace.
+
+Red tests, a failed test command, no executed passing tests, and `--no-tests` block activation with a reason.
+At first start there is no active application; later failures leave the previous ready application running.
+Pause holds candidates until Resume or a manual Rerun. A test-only repair rebuilds a waiting candidate;
+a new source change invalidates older results even while compilation, tests or application readiness are in flight.
+The Tests page distinguishes the candidate being tested from the active build. CLI/MCP reload status carries
+the same candidate and active-build details; a green Tests count alone does not mean activation succeeded.
+
+The gate checks watched source/build inputs before and after compilation and testing, plus the content of
+application class/resource outputs and runtime dependencies captured for the immutable candidate. If the test
+lifecycle changes those outputs (for example through a nondeterministic generator), activation is blocked;
+fix the generator and save again. Compiles and tests continue to share the existing build coordinator.
+External builds must follow [build isolation](docs/external-verification.md).
+
+The gate covers managed backend applications, including backend resources and test applications. Frontend
+dev servers retain their own live reload/HMR behavior; frontend-only edits are not held behind backend tests.
+It does not reset the local Test Server, replay data, or provide deployment rollback. Startup failure keeps
+the previous ready app through the existing replacement mechanism; starting a tested app may still produce
+side effects before readiness, and those effects are not undone.
+
 ### Fast compilation and test consistency
 
 For Maven reactors, each application uses Maven's resolved runtime classpath to select
@@ -889,7 +928,8 @@ inputs. Runs use the existing test pipeline. A newer code-change run supersedes 
 a manual run interrupted for compilation is not automatically resumed. Gradle manual runs use
 `--rerun-tasks` to bypass up-to-date checks and cached task results. Output is always visible at a default and minimum height of 80 pixels; drag the lower-right corner to resize
 it vertically. The pause/play button pauses only automatic tests; builds and UI servers continue running,
-and manual reruns remain available. Output follows new lines when already at the bottom and preserves the
+and manual reruns remain available. New backend candidates wait for passing tests when
+`testsBeforeActivation` is enabled. Output follows new lines when already at the bottom and preserves the
 viewport when scrolled up. Hovering or focusing the output reveals scroll-to-bottom and clear buttons.
 The clear button clears the shared
 output history, including on reconnect, while keeping test results and application data. The dev server retains the latest 200 lines, limited to 2,000 characters each,

@@ -41,6 +41,7 @@ public final class DevProjectConfigMain {
             # namespace: local
             # port: 4200 # public URL for the complete dev environment; dynamic when omitted
             # idp: managed # managed or external
+            # testsBeforeActivation: true # require fresh passing tests before activating a backend candidate
             # fastCompiler: false
             # frontendOnly: false # true skips the local Test Server, proxy, IDP, applications, compilation and tests
 

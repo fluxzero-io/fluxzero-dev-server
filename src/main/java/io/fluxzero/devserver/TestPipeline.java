@@ -49,6 +49,22 @@ final class TestPipeline implements AutoCloseable {
     private final Set<String> incompleteSelectors = new LinkedHashSet<>();
     private final AtomicBoolean running = new AtomicBoolean();
     private boolean automaticPaused;
+    private CandidateTest candidateTest;
+
+    private record CandidateTest(long buildNumber, TestInputSnapshot inputs, Consumer<TestStatus> completion) { }
+
+    void requestCandidate(long buildNumber, TestInputSnapshot inputs, Consumer<TestStatus> completion) {
+        synchronized (pendingChanges) {
+            candidateTest = new CandidateTest(buildNumber, inputs, completion);
+            initialRequested = true;
+        }
+        if (config.testsEnabled()) schedule();
+    }
+
+    void invalidateCandidate() {
+        synchronized (pendingChanges) { candidateTest = null; }
+    }
+
     private boolean initialRequested;
     private boolean manualRequested;
     private boolean moduleFailurePending;
@@ -135,6 +151,7 @@ final class TestPipeline implements AutoCloseable {
             while (true) {
                 Set<Path> changes;
                 boolean initial, manual;
+                CandidateTest candidate;
                 synchronized (pendingChanges) {
                     if (automaticPaused && !manualRequested) return;
                     if (pendingChanges.isEmpty() && !initialRequested && !manualRequested) {
@@ -142,6 +159,7 @@ final class TestPipeline implements AutoCloseable {
                     }
                     pendingChanges.addAll(deferredChanges);
                     deferredChanges.clear();
+                    candidate = candidateTest;
                     changes = Set.copyOf(pendingChanges);
                     pendingChanges.clear();
                     initial = initialRequested || deferredInitial;
@@ -172,7 +190,12 @@ final class TestPipeline implements AutoCloseable {
                             changes = Set.copyOf(initialChanges);
                         }
                     }
-                    plan = manual ? TestPlanner.TestPlan.module("manual test run") : initial && previous.isEmpty()
+                    if (candidate != null && !candidate.inputs().equals(inputs)) {
+                        candidate.completion().accept(TestStatus.incomplete(List.of(), "candidate changed", Map.of(),
+                                -1, "sources changed before candidate tests", 0));
+                        continue;
+                    }
+                    plan = candidate != null ? TestPlanner.TestPlan.module("activation of build " + candidate.buildNumber()) : manual ? TestPlanner.TestPlan.module("manual test run") : initial && previous.isEmpty()
                             ? TestPlanner.TestPlan.module(
                                     "initial test baseline", "no previously tested project snapshot")
                             : moduleFailurePending
@@ -188,21 +211,47 @@ final class TestPipeline implements AutoCloseable {
                         deferredManual |= manual;
                     }
                     reportPlanningFailure(e);
+                    if (candidate != null) candidate.completion().accept(TestStatus.incomplete(List.of(),
+                            "candidate test planning failed", Map.of(), -1, "test planning failed", 0));
                     // Retain the request, but wait for a new change/resume request rather than spinning.
                     continue;
                 }
                 if (!plan.shouldRun() && initial) {
                     output.accept("[test] skipped initial tests because test inputs are unchanged");
                 }
-                RunOutcome outcome = runPlan(plan, changes, manual);
+                RunResult run;
+                try {
+                    run = runPlan(plan, changes, manual || candidate != null);
+                    if (candidate != null && !candidate.inputs().equals(TestInputSnapshot.capture(config.projectDirectory()))) {
+                        run = new RunResult(RunOutcome.FINISHED, TestStatus.incomplete(List.of(), "candidate changed", Map.of(),
+                                -1, "sources changed during candidate tests", 0));
+                    }
+                    if (run.outcome() == RunOutcome.FINISHED) sessionStore.writeTestInputs(inputs);
+                } catch (RuntimeException e) {
+                    // Setup, persistence and cleanup failures must not silently lose a drained request.
+                    synchronized (pendingChanges) {
+                        deferredChanges.addAll(changes);
+                        deferredInitial |= initial;
+                        deferredManual |= manual;
+                    }
+                    TestStatus incomplete = TestStatus.incomplete(List.of(), "test pipeline failed", Map.of(),
+                            -1, "test pipeline failed (" + e.getClass().getSimpleName() + "); retry on next request", 0);
+                    output.accept("[test] incomplete: test pipeline failed; retry on next request");
+                    statusConsumer.accept(incomplete);
+                    run = new RunResult(RunOutcome.FINISHED, incomplete);
+                }
+                RunOutcome outcome = run.outcome();
+                if (candidate != null && outcome != RunOutcome.RETRY) {
+                    candidate.completion().accept(run.status() == null
+                            ? TestStatus.incomplete(List.of(), "candidate tests not executed", Map.of(), -1,
+                                                    "candidate tests not executed", 0) : run.status());
+                }
                 if (outcome == RunOutcome.RETRY) {
                     synchronized (pendingChanges) {
                         pendingChanges.addAll(changes);
                         initialRequested |= initial;
                         manualRequested |= manual;
                     }
-                } else if (outcome == RunOutcome.FINISHED) {
-                    sessionStore.writeTestInputs(inputs);
                 }
             }
         } finally {
@@ -245,9 +294,11 @@ final class TestPipeline implements AutoCloseable {
 
     private enum RunOutcome { FINISHED, RETRY, SUPERSEDED }
 
-    private RunOutcome runPlan(TestPlanner.TestPlan plan, Set<Path> changes, boolean manual) {
+    private record RunResult(RunOutcome outcome, TestStatus status) { }
+
+    private RunResult runPlan(TestPlanner.TestPlan plan, Set<Path> changes, boolean manual) {
         if (!plan.shouldRun()) {
-            return RunOutcome.FINISHED;
+            return new RunResult(RunOutcome.FINISHED, null);
         }
         List<String> selectors = plan.stableSelectors();
         output.accept("[test] " + runningDescription(plan, selectors));
@@ -255,15 +306,15 @@ final class TestPipeline implements AutoCloseable {
                 output.accept("[test] selected " + selector + " because " + reason));
         inventory.reset(selectors);
         telemetry=new TestTelemetry(progressChanged, inventory);
-        TestStatus runningStatus = TestStatus.running(selectors, plan.reason(), plan.selectorReasons());
-        statusConsumer.accept(runningStatus);
-        sessionStore.writeTestStatus(runningStatus);
-        BuildTool buildTool = BuildTool.detect(config.projectDirectory());
-        List<String> command = buildTool == BuildTool.MAVEN
-                ? mavenTestCommand(plan, selectors)
-                : gradleTestCommand(plan, selectors);
-        if (manual && buildTool == BuildTool.GRADLE) command.add("--rerun-tasks");
         try {
+            TestStatus runningStatus = TestStatus.running(selectors, plan.reason(), plan.selectorReasons());
+            statusConsumer.accept(runningStatus);
+            sessionStore.writeTestStatus(runningStatus);
+            BuildTool buildTool = BuildTool.detect(config.projectDirectory());
+            List<String> command = buildTool == BuildTool.MAVEN
+                    ? mavenTestCommand(plan, selectors)
+                    : gradleTestCommand(plan, selectors);
+            if (manual && buildTool == BuildTool.GRADLE) command.add("--rerun-tasks");
             Map<String,String> environment=new java.util.HashMap<>(buildTool == BuildTool.MAVEN ? MavenCommand.environment() : GradleCommand.environment());
             telemetry.configure(command,environment,buildTool,sessionStore.directory());
             long reportStartedAt = System.currentTimeMillis();
@@ -284,11 +335,11 @@ final class TestPipeline implements AutoCloseable {
                                      : "[test] queued after interruption for app compile");
                 statusConsumer.accept(status);
                 sessionStore.writeTestStatus(status);
-                return manual ? RunOutcome.SUPERSEDED : RunOutcome.RETRY;
+                return new RunResult(manual ? RunOutcome.SUPERSEDED : RunOutcome.RETRY, status);
             }
             ProcessUtils.ProcessResult result = testRun.result();
             TestReports.Result reports = TestReports.read(config.projectDirectory(), buildTool, reportStartedAt);
-            if (result.success()) {
+            if (result.success() && !reports.failureFound()) {
                 if (plan.runModule()) {
                     failingSelectors.clear();
                     incompleteSelectors.clear();
@@ -318,41 +369,56 @@ final class TestPipeline implements AutoCloseable {
                     ? reports.failingSelectors().stream().sorted().toList() : selectors;
             TestStatus status = result.success() || reports.failureFound()
                     ? TestStatus.completed(statusSelectors, plan.reason(), plan.selectorReasons(),
-                                           result.exitCode(), result.tail(detailLines),
+                                           (result.success() && reports.failureFound() ? 1 : result.exitCode()), result.tail(detailLines),
                                            reports.firstFailure(), durationMillis)
                     : TestStatus.incomplete(statusSelectors, plan.reason(), plan.selectorReasons(),
                                             result.exitCode(), result.tail(detailLines), durationMillis);
             TestCounts eventCounts=telemetry.progress().counts();
             TestCounts finalCounts=reports.counts();
             if(finalCounts==null || eventCounts.total()>finalCounts.total())finalCounts=eventCounts;
+            if ("passed".equals(status.state()) && (eventCounts.failed() > 0 || telemetry.progress().containerFailures() > 0)) {
+                status = TestStatus.incomplete(statusSelectors, plan.reason(), plan.selectorReasons(), -1,
+                        "test telemetry reported failures despite successful build command", durationMillis);
+            }
             status = status.withCounts(finalCounts);
+            if ("incomplete".equals(status.state())) defer(plan, changes, manual);
             output.accept("[test] " + resultDescription(status, plan, selectors));
             statusConsumer.accept(status);
             sessionStore.writeTestStatus(status);
-            return RunOutcome.FINISHED;
+            return new RunResult(RunOutcome.FINISHED, status);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             rememberIncomplete(plan, selectors);
+            defer(plan, changes, manual);
             TestStatus status = TestStatus.incomplete(selectors, plan.reason(), plan.selectorReasons(),
                                                       -1, "test run interrupted", 0).withCounts(telemetry.progress().counts());
             output.accept("[test] incomplete " + selectionLabel(plan, selectors) + ": test run interrupted");
             statusConsumer.accept(status);
             sessionStore.writeTestStatus(status);
-            return RunOutcome.FINISHED;
+            return new RunResult(RunOutcome.FINISHED, status);
         } catch (Exception e) {
             rememberIncomplete(plan, selectors);
+            defer(plan, changes, manual);
             TestStatus status = TestStatus.incomplete(selectors, plan.reason(), plan.selectorReasons(),
                                                       -1, e.getMessage(), 0).withCounts(telemetry.progress().counts());
             output.accept("[test] incomplete " + selectionLabel(plan, selectors) + ": " + e.getMessage());
             statusConsumer.accept(status);
             sessionStore.writeTestStatus(status);
-            return RunOutcome.FINISHED;
+            return new RunResult(RunOutcome.FINISHED, status);
         } finally {
             telemetry.close();
             var progress = telemetry.progress();
             inventory.finish(plan.runModule(), progress.available() && !progress.lost() && progress.streamsEnded() && progress.containerFailures() == 0,
                     telemetry.observedTests());
             progressChanged.run();
+        }
+    }
+
+    private void defer(TestPlanner.TestPlan plan, Set<Path> changes, boolean manual) {
+        synchronized (pendingChanges) {
+            deferredChanges.addAll(changes);
+            deferredInitial |= plan.runModule();
+            deferredManual |= manual;
         }
     }
 
