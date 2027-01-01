@@ -333,7 +333,7 @@ class DevServerWholeAppE2EIT {
         return new DevServerConfig(
                 project, "com.example.scope." + (testApp ? "TestApp" : "App"), "scope-" + UUID.randomUUID(), null,
                 true, true, false, Duration.ofSeconds(35), Duration.ofSeconds(2), Duration.ofMillis(150),
-                FrontendConfig.none(), List.of(), false, "local", List.of(), 0, IdpMode.EXTERNAL);
+                FrontendConfig.none(), List.of(), false, "local", List.of(), 0, IdpMode.EXTERNAL).withTestsBeforeActivation(false);
     }
 
     private static void writeSiblingVersion(Path project, String version) throws Exception {
@@ -371,7 +371,7 @@ class DevServerWholeAppE2EIT {
                 List.of("plain", "alternate"), 0, IdpMode.MANAGED,
                 Map.of("plain", new DevApplicationConfig(MAIN_CLASS, null, Map.of("MODE", "plain"), Map.of()),
                        "alternate", new DevApplicationConfig(
-                               MAIN_CLASS, null, Map.of("MODE", "alternate"), Map.of())));
+                               MAIN_CLASS, null, Map.of("MODE", "alternate"), Map.of()))).withTestsBeforeActivation(false);
 
         try (DevServer ignored = new DevServer(config).start()) {
             DevSession first = waitForSession(project, session -> {
@@ -426,7 +426,7 @@ class DevServerWholeAppE2EIT {
                 true, true, true, Duration.ofSeconds(35), Duration.ofSeconds(2), Duration.ofMillis(150),
                 FrontendConfig.none(), List.of(), false, "local", List.of(), 0, IdpMode.MANAGED, Map.of(),
                 DevServerConfig.DEFAULT_IDLE_TIMEOUT, null, List.of(),
-                List.of(dashboardProject, auditlogProject));
+                List.of(dashboardProject, auditlogProject)).withTestsBeforeActivation(false);
 
         long dashboardPid;
         long auditlogPid;
@@ -508,7 +508,7 @@ class DevServerWholeAppE2EIT {
         DevServerConfig config = new DevServerConfig(
                 project, MAIN_CLASS, applicationName, null,
                 true, true, false, Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofMillis(150),
-                FrontendConfig.none(), List.of(), true);
+                FrontendConfig.none(), List.of(), true).withTestsBeforeActivation(false);
 
         try (DevServer ignored = new DevServer(config).start();
              RawFluxzeroClient rawClient = new RawFluxzeroClient("ws://localhost:" + waitForRuntimePort(project))) {
@@ -740,6 +740,42 @@ class DevServerWholeAppE2EIT {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void testGateKeepsOldVersionAndDataUntilExactRepairedCandidatePasses(boolean fastCompiler, @TempDir Path tempDirectory)
+            throws Exception {
+        Path project = copyFixture(tempDirectory);
+        DevServerConfig config = config(project, fastCompiler, true).withTestsBeforeActivation(true);
+        try (DevServer server = new DevServer(config).start();
+             RawFluxzeroClient rawClient = new RawFluxzeroClient("ws://localhost:" + waitForRuntimePort(project))) {
+            waitForVersion(rawClient, "v1");
+            long initialPid = currentAppPid(project);
+            long runtimePid = server.session().runtime().pid();
+            TestStatus initial = waitForTestStatus(project, status -> "passed".equals(status.state()), "candidate baseline");
+            rawClient.client.getKeyValueClient().putValue("c221-sentinel",
+                    new Data<>("retained".getBytes(UTF_8), "c221-sentinel", 0, "text/plain"), Guarantee.STORED).get();
+            writeVersion(project, "v2", false);
+            TestStatus failed = waitForTestStatusAfter(project, initial.updatedAt(),
+                    status -> "failed".equals(status.state()), "red candidate");
+            waitForSession(project, session -> "failed".equals(session.reload().state()), "candidate blocked");
+            assertEquals("v1", rawClient.greetingState().path("version").asText());
+            assertEquals(initialPid, currentAppPid(project));
+            assertEquals("retained", new String(rawClient.client.getKeyValueClient().getValue("c221-sentinel").getValue(), UTF_8));
+            // Repair only test expectations; the app source remains the previously rejected v2 candidate.
+            try (var files = Files.walk(project.resolve("src/test/java"))) {
+                for (Path test : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                    Files.writeString(test, Files.readString(test).replace(":v1", ":v2"));
+                }
+            }
+            waitForTestStatusAfter(project, failed.updatedAt(), status -> "passed".equals(status.state()), "repaired candidate");
+            waitForVersion(rawClient, "v2");
+            waitForSession(project, session -> session.app().pid() != null && session.app().pid() != initialPid
+                    && "succeeded".equals(session.reload().state()), "tested candidate activated");
+            assertEquals("retained", new String(rawClient.client.getKeyValueClient().getValue("c221-sentinel").getValue(), UTF_8));
+            assertEquals(runtimePid, server.session().runtime().pid());
+        }
+    }
+
     @Test
     void successfulAppReloadCanLeaveTestsRedWithoutRollingBackTheApp(@TempDir Path tempDirectory)
             throws Exception {
@@ -926,7 +962,7 @@ class DevServerWholeAppE2EIT {
         return new DevServerConfig(
                 projectDirectory, MAIN_CLASS, APP_NAME + "-" + UUID.randomUUID(), null,
                 true, true, testsEnabled, Duration.ofSeconds(35), Duration.ofSeconds(2), Duration.ofMillis(150),
-                FrontendConfig.none(), List.of(), fastCompilerEnabled);
+                FrontendConfig.none(), List.of(), fastCompilerEnabled).withTestsBeforeActivation(false);
     }
 
     private static Path copyFixture(Path tempDirectory) throws IOException, URISyntaxException {

@@ -557,6 +557,22 @@ public record DevServerConfig(
                                 Map<String, String> env, Map<String, String> secrets) {
     }
 
+    /** Whether any configured project requires fresh successful tests before application activation. */
+    public boolean testsBeforeActivation() {
+        return projects.stream().anyMatch(DevBuildProject::testsBeforeActivation);
+    }
+
+    /** Returns a configuration applying the activation policy to every configured project. */
+    public DevServerConfig withTestsBeforeActivation(boolean required) {
+        List<DevBuildProject> configured = projects.stream().map(p -> new DevBuildProject(p.id(), p.directory(),
+                p.mainClass(), p.applicationName(), p.namespace(), p.fastCompilerEnabled(), p.applications(),
+                p.applicationConfig(), required)).toList();
+        return new DevServerConfig(projectDirectory, mainClass, applicationName, namespace, watch, compileOnStart,
+                testsEnabled, startupTimeout, gracefulShutdownTimeout, debounce, frontend, appArgs, fastCompilerEnabled,
+                environment, applications, gatewayPort, idpMode, applicationConfig, idleTimeout, profile, frontends,
+                configured, services, backendEnabled, ingress, runtime);
+    }
+
     DevServerConfig forProject(DevBuildProject project) {
         boolean environmentRoot = project.directory().equals(projectDirectory);
         return new DevServerConfig(
@@ -574,7 +590,7 @@ public record DevServerConfig(
         if (config.projects().isEmpty()) {
             return List.of(new DevBuildProject(
                     "project", environmentRoot, mainClass, applicationName, namespace, fastCompiler,
-                    applications, config.applicationConfig()));
+                    applications, config.applicationConfig(), !Boolean.FALSE.equals(config.testsBeforeActivation())));
         }
         return config.projects().entrySet().stream().map(entry -> {
             DevProjectConfig.Project project = entry.getValue();
@@ -583,7 +599,8 @@ public record DevServerConfig(
             return new DevBuildProject(
                     entry.getKey(), directory, project.mainClass(), project.applicationName(), project.namespace(),
                     fastCompiler || Boolean.TRUE.equals(project.fastCompiler()), project.apps(),
-                    project.applicationConfig());
+                    project.applicationConfig(), !Boolean.FALSE.equals(project.testsBeforeActivation() == null
+                            ? config.testsBeforeActivation() : project.testsBeforeActivation()));
         }).toList();
     }
 

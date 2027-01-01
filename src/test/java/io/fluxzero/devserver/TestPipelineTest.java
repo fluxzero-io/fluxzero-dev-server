@@ -497,6 +497,25 @@ class TestPipelineTest {
         assertTrue(log.contains(" test "), log);
     }
 
+    @Test
+    void statusWriteFailureBecomesIncompleteAndResumeRetriesRequest(@TempDir Path project) throws Exception {
+        installFakeMaven(project);
+        Files.writeString(project.resolve("pom.xml"), "<project/>");
+        var store = new DevSessionStore(project);
+        var statuses = new CopyOnWriteArrayList<TestStatus>();
+        try (var pipeline = new TestPipeline(config(project), store, statuses::add, ignored -> { })) {
+            Path blocked = store.directory().resolve(DevSessionStore.TEST_STATUS_FILE);
+            Files.createDirectories(blocked);
+            Files.writeString(blocked.resolve("blocker"), "simulate status persistence failure");
+            pipeline.requestInitial();
+            assertTrue(awaitStatus(statuses, "incomplete", List.of()), statuses::toString);
+            assertFalse(Files.exists(project.resolve("started-1")));
+            Files.delete(blocked.resolve("blocker")); Files.delete(blocked);
+            pipeline.setAutomaticPaused(false);
+            assertTrue(awaitStatus(statuses, "passed", List.of()), statuses::toString);
+        }
+    }
+
     private static DevServerConfig config(Path projectDirectory) {
         return new DevServerConfig(
                 projectDirectory, null, "dev-test-app", null,

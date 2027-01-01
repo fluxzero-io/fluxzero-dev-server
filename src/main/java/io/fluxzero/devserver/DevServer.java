@@ -785,6 +785,17 @@ public class DevServer implements AutoCloseable {
                 ? liveEvents ? "Running" : "Running · waiting for test reports"
                 : "Latest reported run per module");
         result.put("testResults", testResults);
+        result.put("activation", projects.values().stream().map(project -> {
+            Map<String, Object> status = new LinkedHashMap<>();
+            status.put("project", project.id);
+            status.put("required", project.config.testsBeforeActivation());
+            BuildSnapshot active = project.compilePipeline.activeSnapshot();
+            var candidate = project.activationCandidate;
+            status.put("activeBuild", active == null ? null : active.buildNumber());
+            status.put("candidateBuild", candidate == null ? null : candidate.snapshot().buildNumber());
+            status.put("detail", project.activationDetail);
+            return status;
+        }).toList());
         result.put("frontends", consoleFrontends(false));
         if (config.ingress() != null) result.put("publicApplicationUrl", publicUrl);
         result.put("progress", new ProjectProgress(config.projectDirectory()).view());
@@ -1287,6 +1298,7 @@ public class DevServer implements AutoCloseable {
             failures.remove(selectedApp);
         }
         try {
+            project.requireCurrentCandidate(snapshot);
             long reloadStarted = System.nanoTime();
             updateReloadStatus(project.id, DevSession.ServiceStatus.running(
                     "reload", null, null, null,
@@ -1336,6 +1348,7 @@ public class DevServer implements AutoCloseable {
             if (candidates.isEmpty()) {
                 throw new IllegalStateException(failureSummary(failures));
             }
+            project.requireCurrentCandidate(snapshot);
             Set<String> registeredTypes = ApplicationTypeRegistry.read(applications);
             long switchStarted = System.nanoTime();
             for (AppInstance candidate : candidates.values()) {
@@ -1359,9 +1372,11 @@ public class DevServer implements AutoCloseable {
                 }
             }
             lastStartedApps.keySet().removeIf(id -> id.startsWith(project.launchPrefix()) && !describedApplications.contains(id));
-            project.compilePipeline.activate(snapshot, currentApps.values().stream()
+            Set<Long> retainedBuilds = currentApps.values().stream()
                     .filter(app -> app.launchId().startsWith(project.launchPrefix()))
-                    .map(AppInstance::buildNumber).collect(java.util.stream.Collectors.toSet()));
+                    .map(AppInstance::buildNumber).collect(java.util.stream.Collectors.toSet());
+            if (project.activationCandidate != null) retainedBuilds.add(project.activationCandidate.snapshot().buildNumber());
+            project.compilePipeline.activate(snapshot, retainedBuilds);
             commandPipeline.updateRegisteredTypes(project.id, registeredTypes);
             long switchMillis = elapsedMillis(switchStarted);
             long appTotalMillis = elapsedMillis(reloadStarted);
@@ -2370,6 +2385,10 @@ public class DevServer implements AutoCloseable {
         private final TestPipeline testPipeline;
         private volatile SourceWatcher sourceWatcher;
         private volatile CompileProgress activeCompileProgress;
+        private final java.util.concurrent.atomic.AtomicLong sourceGeneration = new java.util.concurrent.atomic.AtomicLong();
+        private volatile ActivationCandidate activationCandidate;
+        private volatile String activationDetail = "No candidate compiled";
+        private record ActivationCandidate(BuildSnapshot snapshot, TestInputSnapshot inputs, long generation) { }
         private volatile String appState = "starting";
         private volatile Map<String, String> failures = Map.of();
 
@@ -2428,6 +2447,8 @@ public class DevServer implements AutoCloseable {
                 if (closed.get()) {
                     return;
                 }
+                sourceGeneration.incrementAndGet();
+                testPipeline.invalidateCandidate();
                 pendingCompileChanges.addAll(changedFiles);
             }
             if (compileRunning.compareAndSet(false, true)) {
@@ -2455,13 +2476,30 @@ public class DevServer implements AutoCloseable {
                     if (changes.isEmpty()) {
                         return;
                     }
+                    long generation = sourceGeneration.get();
+                    TestInputSnapshot candidateInputs;
+                    CompilePlan compilePlan;
+                    try {
+                        candidateInputs = config.testsBeforeActivation() ? TestInputSnapshot.capture(config.projectDirectory()) : null;
+                        compilePlan = compilePipeline.plan(changes);
+                        if (config.testsBeforeActivation() && !compilePlan.appReload()
+                            && (activationCandidate != null || compilePipeline.activeSnapshot() == null)) {
+                            // A test-only repair must build a candidate too, including a failed first start.
+                            compilePlan = compilePipeline.plan(Set.of(initialBuildInput()));
+                        }
+                    } catch (RuntimeException e) {
+                        String detail = "compile planning failed (" + e.getClass().getSimpleName() + "); fix inputs and save again";
+                        updateCompileStatus(id, DevSession.ServiceStatus.failed("compile", detail));
+                        printProjectOutput(id, "[compile] " + detail);
+                        testPipeline.request(changes);
+                        continue;
+                    }
                     DevSession.ServiceStatus previousCompileStatus = projectCompileStatuses.get(id);
                     if (!hasApps()) {
                         startupFailureAnnounced.set(false);
                     }
                     boolean existingEnvironment = hasApps();
                     ChangeSummary changeSummary = ChangeSummary.of(config.projectDirectory(), changes);
-                    CompilePlan compilePlan = compilePipeline.plan(changes);
                     CompileProgress progress = compilePlan.appReload() ? new CompileProgress(existingEnvironment) : null;
                     activeCompileProgress = progress;
                     if (existingEnvironment && compilePlan.appReload()) {
@@ -2505,7 +2543,9 @@ public class DevServer implements AutoCloseable {
                                     "compile", null, null, null, result.detail())
                                     .withState("succeeded", result.detail()));
                         }
-                        if (result.snapshot() != null) {
+                        if (result.snapshot() != null && config.testsBeforeActivation()) {
+                            queueActivation(result.snapshot(), candidateInputs, generation);
+                        } else if (result.snapshot() != null) {
                             int applicationCount = result.snapshot().applications().isEmpty()
                                     ? 1 : result.snapshot().applications().size();
                             terminalProgress.updateTask("backend-" + id, "Backend " + id,
@@ -2530,10 +2570,9 @@ public class DevServer implements AutoCloseable {
                                 terminalProgress.printSuccess("Backend ready", details);
                             }
                         }
-                        if (initialCompile) {
-                            testPipeline.requestInitial();
-                        } else {
-                            testPipeline.request(changes);
+                        if (!config.testsBeforeActivation() || result.snapshot() == null) {
+                            if (initialCompile) testPipeline.requestInitial();
+                            else testPipeline.request(changes);
                         }
                     } else {
                         updateCompileStatus(id, DevSession.ServiceStatus.failed("compile", result.detail()));
@@ -2581,6 +2620,93 @@ public class DevServer implements AutoCloseable {
             }
         }
 
+        private boolean current(ActivationCandidate candidate) {
+            return !closed.get() && activationCandidate == candidate
+                   && sourceGeneration.get() == candidate.generation()
+                   && candidate.inputs().equals(TestInputSnapshot.capture(config.projectDirectory()))
+                   && sourceGeneration.get() == candidate.generation();
+        }
+
+        private void queueActivation(BuildSnapshot snapshot, TestInputSnapshot inputs, long generation) {
+            ActivationCandidate previous = activationCandidate;
+            ActivationCandidate candidate = new ActivationCandidate(snapshot, inputs, generation);
+            activationCandidate = candidate;
+            if (previous != null && previous.snapshot() != compilePipeline.activeSnapshot()) {
+                compilePipeline.discard(previous.snapshot());
+            }
+            if (!current(candidate)) {
+                activationState(candidate, "superseded", "sources changed during compilation; waiting for latest build");
+                compilePipeline.discard(snapshot);
+                return;
+            }
+            if (config.testsEnabled()) {
+                testPipeline.requestCandidate(snapshot.buildNumber(), inputs, status -> {
+                    try {
+                        compileExecutor.submit(() -> finishCandidateTests(candidate, status));
+                    } catch (RejectedExecutionException ignored) { /* Workspace is closing. */ }
+                });
+            }
+            activationState(candidate, config.testsEnabled() ? "waiting" : "blocked",
+                    !config.testsEnabled() ? "tests disabled; enable tests or disable testsBeforeActivation"
+                    : automaticTestsPaused ? "automatic tests paused; Resume or Rerun to test candidate"
+                    : "waiting for candidate tests");
+        }
+
+        private void finishCandidateTests(ActivationCandidate candidate, TestStatus status) {
+            if (activationCandidate != candidate || closed.get()) return;
+            try {
+                if (!current(candidate)) {
+                    activationState(candidate, "superseded", "sources changed; test result cannot activate this candidate");
+                    return;
+                }
+                TestCounts counts = status.counts();
+                if (!"passed".equals(status.state()) || counts == null || counts.failed() > 0 || counts.passed() == 0) {
+                    activationState(candidate, "blocked", "passed".equals(status.state())
+                            ? "no passing tests executed; add tests or disable testsBeforeActivation"
+                            : "candidate tests " + status.state() + "; fix and save or Rerun");
+                    return;
+                }
+                if (candidate.snapshot().outputs() == null || !candidate.snapshot().outputs().unchanged()) {
+                    activationState(candidate, "blocked", "application outputs changed during tests; save again to rebuild");
+                    return;
+                }
+                activationState(candidate, "starting", "candidate tests passed; starting application");
+                ReloadTiming timing = startCandidateApps(this, candidate.snapshot());
+                if (timing != null) {
+                    activationDetail = "Build " + candidate.snapshot().buildNumber() + " activated after passing tests";
+                    activationCandidate = null;
+                    testPipeline.invalidateCandidate();
+                } else {
+                    activationDetail = "Build " + candidate.snapshot().buildNumber() + " failed to start; previous version retained";
+                    activationCandidate = null;
+                    testPipeline.invalidateCandidate();
+                }
+            } catch (RuntimeException e) {
+                activationState(candidate, "blocked", "candidate validation failed; save again to rebuild");
+            }
+        }
+
+        private void activationState(ActivationCandidate candidate, String state, String detail) {
+            BuildSnapshot active = compilePipeline.activeSnapshot();
+            activationDetail = "Candidate build " + candidate.snapshot().buildNumber() + ": " + detail
+                    + (active == null ? "; no active application version" : "; active build " + active.buildNumber());
+            updateReloadStatus(id, DevSession.ServiceStatus.running("reload", null, null, null, activationDetail)
+                    .withState("blocked".equals(state) ? "failed" : "running", activationDetail));
+            if ("blocked".equals(state) && !hasApps()) {
+                appState = "failed";
+                updateApplicationsStatus(id, activationDetail);
+                announceStartupFailure("Tests", activationDetail);
+            }
+            printProjectOutput(id, "[activation] " + activationDetail);
+        }
+
+        private void requireCurrentCandidate(BuildSnapshot snapshot) {
+            ActivationCandidate candidate = activationCandidate;
+            if (candidate != null && candidate.snapshot() == snapshot && !current(candidate)) {
+                throw new IllegalStateException("candidate superseded by newer sources; previous version retained");
+            }
+        }
+
         private void startWatcher() {
             try {
                 sourceWatcher = new SourceWatcher(config, scheduler, this::observeChange, this::handleChanges);
@@ -2591,6 +2717,10 @@ public class DevServer implements AutoCloseable {
         }
 
         private void observeChange(Path change) {
+            if (!sourceWatcher.frontendPath(change)) {
+                sourceGeneration.incrementAndGet();
+                testPipeline.invalidateCandidate();
+            }
             if (sourceWatcher.frontendPath(change)) {
                 frontendUpdates.frontendFilesChanged(sourceWatcher.frontendIds(Set.of(change)));
             }

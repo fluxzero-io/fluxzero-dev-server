@@ -106,7 +106,7 @@ final class CompilePipeline {
             CompileTiming timing = new CompileTiming(plan.mode(), elapsedMillis);
             ApplicationBuild primary = stagingBuild.applications().getFirst();
             BuildSnapshot snapshot = publish(staging, stagingBuild.primaryClassesDirectory(),
-                                             primary.runtimeClasspath(), timing, stagingBuild.applications());
+                                             primary.runtimeClasspath(), timing, stagingBuild.applications(), stagingBuild.outputs());
             staging = null;
             return new CompileResult(true, snapshot,
                                      "build " + snapshot.buildNumber() + " ready (" + timing.summary() + ")");
@@ -153,7 +153,9 @@ final class CompilePipeline {
                                 List.of(classesDirectory), application.runtimeClasspath()))
                         .toList();
                 BuildSnapshot snapshot = publish(staging, classesDirectory, build.runtimeClasspath(), timing,
-                                                 applications);
+                                                 applications, config.testsBeforeActivation() ? BuildOutputSnapshot.capture(
+                                                         List.of(new ApplicationBuild(config.applicationName(), ".", config.mainClass(),
+                                                                 List.of(build.classesDirectory()), build.runtimeClasspath()))) : null);
                 staging = null;
                 return new CompileResult(true, snapshot,
                                          "build " + snapshot.buildNumber() + " ready (" + timing.summary() + ")");
@@ -246,7 +248,7 @@ final class CompilePipeline {
             BuildSnapshot snapshot;
             try {
                 snapshot = publish(staging, stagingBuild.primaryClassesDirectory(),
-                                   completedBuild.runtimeClasspath(), timing, stagingBuild.applications());
+                                   completedBuild.runtimeClasspath(), timing, stagingBuild.applications(), stagingBuild.outputs());
                 staging = null;
             } finally {
                 deleteRecursively(staging);
@@ -395,7 +397,8 @@ final class CompilePipeline {
         Path primary = stagedApplications.isEmpty() ? staging.resolve("classes")
                 : stagedApplications.getFirst().classesDirectory();
         Files.createDirectories(primary);
-        return new StagingBuild(staging, primary, List.copyOf(stagedApplications));
+        return new StagingBuild(staging, primary, List.copyOf(stagedApplications),
+                config.testsBeforeActivation() ? BuildOutputSnapshot.capture(applications) : null);
     }
 
     private Path stagingClassesDirectory(Path staging, Path sourceClasses) {
@@ -417,7 +420,7 @@ final class CompilePipeline {
     }
 
     private BuildSnapshot publish(Path staging, Path primaryClassesDirectory, List<Path> runtimeClasspath,
-                                  CompileTiming timing, List<ApplicationBuild> applications) throws Exception {
+                                  CompileTiming timing, List<ApplicationBuild> applications, BuildOutputSnapshot outputs) throws Exception {
         long buildNumber = buildSequence.incrementAndGet();
         Path target = buildsDirectory().resolve("build-" + buildNumber + "-" + java.util.UUID.randomUUID());
         BuildPublication.publish(staging, target);
@@ -427,7 +430,7 @@ final class CompilePipeline {
                                                   .map(path -> target.resolve(staging.relativize(path))).toList(),
                                           application.runtimeClasspath())).toList();
         return new BuildSnapshot(buildNumber, target, publishedPrimary, runtimeClasspath,
-                                 java.time.Instant.now(), timing, publishedApplications);
+                                 java.time.Instant.now(), timing, publishedApplications, outputs);
     }
 
     private Path buildsDirectory() {
@@ -483,6 +486,6 @@ final class CompilePipeline {
     }
 
     private record StagingBuild(Path directory, Path primaryClassesDirectory,
-                                List<ApplicationBuild> applications) {
+                                List<ApplicationBuild> applications, BuildOutputSnapshot outputs) {
     }
 }

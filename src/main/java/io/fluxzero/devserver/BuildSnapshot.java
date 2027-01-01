@@ -25,8 +25,14 @@ record BuildSnapshot(
         List<Path> runtimeClasspath,
         Instant createdAt,
         CompileTiming compileTiming,
-        List<ApplicationBuild> applications
+        List<ApplicationBuild> applications,
+        BuildOutputSnapshot outputs
 ) {
+
+    BuildSnapshot(long buildNumber, Path buildDirectory, Path classesDirectory, List<Path> runtimeClasspath,
+                  Instant createdAt, CompileTiming compileTiming, List<ApplicationBuild> applications) {
+        this(buildNumber, buildDirectory, classesDirectory, runtimeClasspath, createdAt, compileTiming, applications, null);
+    }
 
     BuildSnapshot {
         runtimeClasspath = runtimeClasspath == null ? List.of() : List.copyOf(runtimeClasspath);

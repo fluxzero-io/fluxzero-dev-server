@@ -31,6 +31,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DevServerConfigTest {
 
     @Test
+    void activationGateDefaultsOnAndSupportsProfileAndProjectOverrides(@TempDir Path directory) throws Exception {
+        String[] args = {"--project-dir", directory.toString()};
+        assertTrue(DevServerConfig.fromArgs(args).testsBeforeActivation());
+        Path file = directory.resolve(DevProjectConfig.FILE);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "version: 1\ntestsBeforeActivation: false\n");
+        assertFalse(DevServerConfig.fromArgs(args).testsBeforeActivation());
+        Files.writeString(file, """
+                version: 1
+                defaultProfile: local
+                profiles:
+                  local:
+                    testsBeforeActivation: false
+                    projects:
+                      first:
+                        directory: first
+                      second:
+                        directory: second
+                        testsBeforeActivation: true
+                """);
+        var config = DevServerConfig.fromArgs(args);
+        assertFalse(config.forProject(config.projects().getFirst()).testsBeforeActivation());
+        assertTrue(config.forProject(config.projects().getLast()).testsBeforeActivation());
+        assertTrue(config.testsBeforeActivation());
+        assertFalse(config.withTestsBeforeActivation(false).testsBeforeActivation());
+        Files.writeString(file, "testsBeforeActivation: true\n", java.nio.file.StandardOpenOption.APPEND);
+        assertThrows(DevServerStartupException.class, () -> DevServerConfig.fromArgs(args));
+    }
+
+    @Test
     void supportsPinnedContainerServicesAndRejectsAmbiguousConfiguration(@TempDir Path directory) throws Exception {
         Path file = directory.resolve(DevProjectConfig.FILE);
         Files.createDirectories(file.getParent());

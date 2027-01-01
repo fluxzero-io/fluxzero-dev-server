@@ -26,8 +26,16 @@ record DevBuildProject(
         String namespace,
         boolean fastCompilerEnabled,
         List<String> applications,
-        Map<String, DevApplicationConfig> applicationConfig
+        Map<String, DevApplicationConfig> applicationConfig,
+        boolean testsBeforeActivation
 ) {
+    DevBuildProject(String id, Path directory, String mainClass, String applicationName, String namespace,
+                    boolean fastCompilerEnabled, List<String> applications,
+                    Map<String, DevApplicationConfig> applicationConfig) {
+        this(id, directory, mainClass, applicationName, namespace, fastCompilerEnabled, applications,
+             applicationConfig, true);
+    }
+
     DevBuildProject {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("project id must not be blank");
