@@ -295,6 +295,34 @@ class TestGatedActivationTest {
         }
     }
 
+    @Test
+    void combinedSourceAndSeedChangeDefersCommandsUntilActivation(@TempDir Path project) throws Exception {
+        fixture(project);
+        try (var h = new Harness(project)) {
+            var commands = field(h.server, "commandPipeline");
+            var executor = (java.util.concurrent.ExecutorService) field(commands, "executor");
+            var blocked = new java.util.concurrent.CountDownLatch(1);
+            executor.submit(() -> {
+                try { blocked.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            });
+            // Hold the command worker so the scheduling decision is observable independently of dispatch.
+            var requested = (java.util.concurrent.atomic.AtomicBoolean) field(commands, "rerunRequested");
+            Path seed = project.resolve(DevCommandPipeline.COMMAND_DIRECTORY).resolve("seed.json");
+            Files.createDirectories(seed.getParent());
+            Files.writeString(seed, "{\"type\":\"example.Seed\",\"payload\":{}}");
+            h.server.requestCompile(Set.of(project.resolve("pom.xml"), seed));
+            await(() -> Files.exists(project.resolve("test-started")));
+            Object runtime = ((Map<?, ?>) field(h.server, "projects")).values().iterator().next();
+            var compiling = (java.util.concurrent.atomic.AtomicBoolean) field(runtime, "compileRunning");
+            await(() -> !compiling.get());
+            assertFalse(requested.get(), "unapproved candidate must not schedule its seed commands");
+            h.release(false);
+            await(() -> h.active() == 1);
+            await(requested::get);
+            // Server shutdown interrupts the held command worker and cancels the queued dispatch.
+        }
+    }
+
     static class Harness implements AutoCloseable {
         final Path project;
         final DevServer server;

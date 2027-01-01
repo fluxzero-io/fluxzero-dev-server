@@ -2544,6 +2544,8 @@ public class DevServer implements AutoCloseable {
                                     .withState("succeeded", result.detail()));
                         }
                         if (result.snapshot() != null && config.testsBeforeActivation()) {
+                            // The candidate owns seed scheduling: only its successful activation may run commands.
+                            commandsRequestedByReload = true;
                             queueActivation(result.snapshot(), candidateInputs, generation);
                         } else if (result.snapshot() != null) {
                             int applicationCount = result.snapshot().applications().isEmpty()
